@@ -6,14 +6,15 @@
 import 'server-only';
 import type { z } from 'zod';
 import { isMissingFunction } from './db-errors';
-import { getSemanticSearchConfig } from './env';
+import { getHybridSearchConfig, getSemanticSearchConfig } from './env';
 import { AppError } from './errors';
 import { embedText } from './openai';
 import {
   FACET_COLUMNS, RELEVANCE_COLUMNS, type Facets, type Row, type SortOption,
-  computeDynamicFacets, relevanceScore, matchesFilters, matchesRefine, paginate, refineColumns, sortRows,
+  computeDynamicFacets, reciprocalRankFusion, relevanceScore, matchesFilters, matchesRefine, paginate, refineColumns, sortRows,
 } from './search-facets';
 import { buildCondition, notColumnsForField, parseBooleanQuery, relevanceTerms, toIlikePattern } from './search-query';
+import { rerank, searchRerankEnabled } from './rerank';
 import { getPublicSupabase } from './supabase';
 import { PUBLIC_THESIS_SELECT } from './thesis';
 import type { searchRequestSchema } from './validation';
@@ -30,6 +31,8 @@ export interface SearchResponse {
   pageSize: number;
   totalPages: number;
   facets: Facets;
+  /** โหมดที่ใช้จริง (เช่น ขอ Hybrid แต่มีเงื่อนไขขั้นสูง → keyword) */
+  mode: EffectiveMode;
 }
 
 const FETCH_STEP = 1000;
@@ -128,32 +131,112 @@ async function rowsByIds(ids: (string | number)[], select: string): Promise<Row[
   return rows;
 }
 
-/**
- * ขั้นที่ 1 (Semantic): หา id + similarity ด้วย match_thesis_ids แล้วดึงคอลัมน์เบาที่ตัวกรองต้องใช้
- * (ถ้ายังไม่ได้รัน migration 20261205000006 ใช้ match_theses เดิม)
- */
-async function semanticRows(rawQuery: string, select: string): Promise<Row[]> {
+type Match = { id: string | number; similarity: number };
+
+/** หา id + similarity ด้วย match_thesis_ids (ถ้ายังไม่ได้รัน migration 20261205000006 ใช้ match_theses เดิม) */
+async function semanticMatches(rawQuery: string, minSimilarity: number, maxResults: number): Promise<Match[]> {
   const embedding = await cachedEmbedding(rawQuery);
-  const { minSimilarity, maxResults } = getSemanticSearchConfig();
   const args = { query_embedding: embedding, match_threshold: minSimilarity, match_count: maxResults };
   const supabase = getPublicSupabase();
 
-  let matches: { id: string | number; similarity: number }[];
   const res = await supabase.rpc('match_thesis_ids', args);
-  if (!res.error) {
-    matches = (res.data || []) as typeof matches;
-  } else if (isMissingFunction(res.error)) {
-    console.warn('[search] ไม่พบ RPC match_thesis_ids — กรุณารัน migration 20261205000006');
-    const legacy = await supabase.rpc('match_theses', args);
-    if (legacy.error) throw legacy.error;
-    matches = ((legacy.data || []) as Row[]).map((r) => ({ id: r.id, similarity: Number(r.similarity) || 0 }));
-  } else {
-    throw res.error;
-  }
+  if (!res.error) return ((res.data || []) as Match[]).map((m) => ({ id: m.id, similarity: Number(m.similarity) || 0 }));
+  if (!isMissingFunction(res.error)) throw res.error;
 
-  const similarity = new Map(matches.map((m) => [String(m.id), Number(m.similarity) || 0]));
+  console.warn('[search] ไม่พบ RPC match_thesis_ids — กรุณารัน migration 20261205000006');
+  const legacy = await supabase.rpc('match_theses', args);
+  if (legacy.error) throw legacy.error;
+  return ((legacy.data || []) as Row[]).map((r) => ({ id: r.id, similarity: Number(r.similarity) || 0 }));
+}
+
+/** ขั้นที่ 1 (Semantic): รายการที่ใกล้เคียงทางความหมาย + คอลัมน์เบาที่ตัวกรองต้องใช้ */
+async function semanticRows(rawQuery: string, select: string): Promise<Row[]> {
+  const { minSimilarity, maxResults } = getSemanticSearchConfig();
+  const matches = await semanticMatches(rawQuery, minSimilarity, maxResults);
+  const similarity = new Map(matches.map((m) => [String(m.id), m.similarity]));
   const rows = await rowsByIds(matches.map((m) => m.id), select);
   return rows.map((r) => ({ ...r, similarity: similarity.get(String(r.id)) ?? 0 }));
+}
+
+/** ใช้โหมดผสมได้เฉพาะการค้น "ทุกเขตข้อมูล" แบบไม่มีเงื่อนไขขั้นสูง (เงื่อนไข AND/NOT ใช้กับผลความหมายไม่ได้) */
+export function canUseHybrid(req: SearchRequest, rawQuery: string): boolean {
+  return Boolean(rawQuery) && !req.fetchAll && req.searchField === 'all' && !req.isExactMatch
+    && !req.extraQueries.some((q) => q.text.trim());
+}
+
+/**
+ * ขั้นที่ 1 (Hybrid): ผลคำค้น ∪ ผลความหมาย แล้วรวมลำดับด้วย Reciprocal Rank Fusion
+ * - ผลคำค้นเรียงตามคะแนนความเกี่ยวข้องของฟิลด์ / ผลความหมายเรียงตาม similarity
+ * - ถ้าค้นแบบความหมายไม่สำเร็จ (เช่น OpenAI ล่ม) ยังได้ผลคำค้นตามปกติ
+ */
+async function hybridRows(req: SearchRequest, rawQuery: string, select: string): Promise<Row[]> {
+  const { minSimilarity, maxSemantic } = getHybridSearchConfig();
+  const [keyword, matches] = await Promise.all([
+    keywordRows(req, rawQuery, select),
+    semanticMatches(rawQuery, minSimilarity, maxSemantic).catch((err: unknown) => {
+      console.warn('[search:hybrid] ค้นแบบความหมายไม่สำเร็จ ใช้ผลคำค้นอย่างเดียว:', err instanceof Error ? err.message : err);
+      return [] as Match[];
+    }),
+  ]);
+
+  const terms = relevanceTerms(rawQuery, req.extraQueries);
+  const keywordScore = new Map(keyword.map((r) => [String(r.id), relevanceScore(r, terms)]));
+  const byId = new Map(keyword.map((r) => [String(r.id), r]));
+  const missing = matches.filter((m) => !byId.has(String(m.id))).map((m) => m.id);
+  for (const r of missing.length > 0 ? await rowsByIds(missing, select) : []) byId.set(String(r.id), r);
+
+  const keywordRanking = keyword
+    .map((r) => String(r.id))
+    .sort((a, b) => (keywordScore.get(b) ?? 0) - (keywordScore.get(a) ?? 0) || Number(b) - Number(a));
+  const fused = reciprocalRankFusion([keywordRanking, matches.map((m) => String(m.id))]);
+  const similarity = new Map(matches.map((m) => [String(m.id), m.similarity]));
+
+  return [...byId.values()].map((r) => {
+    const id = String(r.id);
+    const row: Row = { ...r, score: fused.get(id) ?? 0 };
+    if (similarity.has(id)) row.similarity = similarity.get(id);
+    return row;
+  });
+}
+
+// ---- Rerank ผลการค้นหาช่วงบน (เมื่อเปิดใช้) ----
+const RERANK_TOP = 30;
+const rerankCache = new Map<string, Promise<string[] | null>>();
+
+async function rerankOrder(query: string, ids: (string | number)[]): Promise<string[] | null> {
+  const { data, error } = await getPublicSupabase()
+    .from('theses')
+    .select('id, title_th, title_en, keywords, abstract_th')
+    .in('id', ids);
+  if (error) throw error;
+  const docs = ((data || []) as unknown as Row[]).map((r) => ({
+    id: String(r.id),
+    text: [r.title_th, r.title_en, r.keywords, String(r.abstract_th ?? '').slice(0, 1200)].filter(Boolean).join('\n'),
+  }));
+  const ranked = await rerank(query, docs);
+  return ranked ? ranked.map((r) => r.id) : null;
+}
+
+/** จัดลำดับ RERANK_TOP รายการแรกใหม่ด้วย reranker (แคชผลไว้ เปลี่ยนหน้าแล้วลำดับไม่กระโดด) */
+async function applySearchRerank(query: string, sorted: Row[]): Promise<Row[]> {
+  const head = sorted.slice(0, RERANK_TOP);
+  if (head.length < 2) return sorted;
+  const ids = head.map((r) => String(r.id));
+  const key = `${query.trim().toLowerCase()}\n${ids.join(',')}`;
+  let pending = rerankCache.get(key);
+  if (!pending) {
+    pending = rerankOrder(query, head.map((r) => r.id)).catch((err: unknown) => {
+      console.warn('[search:rerank]', err instanceof Error ? err.message : err);
+      return null;
+    });
+    rerankCache.set(key, pending);
+    if (rerankCache.size > EMBED_CACHE_MAX) rerankCache.delete(rerankCache.keys().next().value as string);
+  }
+  const order = await pending;
+  if (!order) return sorted;
+  const rank = new Map(order.map((id, i) => [id, i]));
+  const reordered = [...head].sort((a, b) => (rank.get(String(a.id)) ?? RERANK_TOP) - (rank.get(String(b.id)) ?? RERANK_TOP));
+  return [...reordered, ...sorted.slice(RERANK_TOP)];
 }
 
 /** ขั้นที่ 3: ดึงข้อมูลเต็มของรายการในหน้า โดยคงลำดับเดิมและค่า similarity */
@@ -172,29 +255,41 @@ async function hydrate(pageRows: Row[]): Promise<Record<string, unknown>[]> {
   });
 }
 
+export type EffectiveMode = 'recent' | 'keyword' | 'semantic' | 'hybrid';
+
+export function effectiveMode(req: SearchRequest, rawQuery: string): EffectiveMode {
+  if (req.fetchAll) return 'recent';
+  if (req.mode === 'Semantic') return 'semantic';
+  if (req.mode === 'Hybrid' && canUseHybrid(req, rawQuery)) return 'hybrid';
+  return 'keyword';
+}
+
 export async function runSearch(req: SearchRequest): Promise<SearchResponse> {
   const rawQuery = req.query.replace(/[\r\n]+/g, ' ').trim();
   const hasExtras = req.extraQueries.some((q) => q.text.trim());
-  const semantic = req.mode === 'Semantic' && !req.fetchAll;
+  const mode = effectiveMode(req, rawQuery);
 
-  if (!req.fetchAll && !rawQuery && (semantic || !hasExtras)) throw new AppError(400, 'กรุณาใส่คำค้นหา');
+  if (mode !== 'recent' && !rawQuery && (mode === 'semantic' || !hasExtras)) throw new AppError(400, 'กรุณาใส่คำค้นหา');
 
   const select = lightSelect(req);
-  const base = req.fetchAll
-    ? await recentRows(select)
-    : semantic
-      ? await semanticRows(rawQuery, select)
-      : await keywordRows(req, rawQuery, select);
-
-  if (!semantic) {
+  let base: Row[];
+  if (mode === 'recent') base = await recentRows(select);
+  else if (mode === 'semantic') base = await semanticRows(rawQuery, select);
+  else if (mode === 'hybrid') base = await hybridRows(req, rawQuery, select);
+  else {
+    base = await keywordRows(req, rawQuery, select);
     const terms = relevanceTerms(rawQuery, req.extraQueries);
     for (const row of base) row.score = relevanceScore(row, terms);
   }
 
   const refined = base.filter((r) => matchesRefine(r, req.refine));
   const filtered = refined.filter((r) => matchesFilters(r, req.filters));
-  const sortBy: SortOption = semantic ? 'relevance' : req.sortBy;
-  const { items, page, totalPages } = paginate(sortRows(filtered, sortBy), req.page, req.pageSize);
+  const sortBy: SortOption = mode === 'semantic' ? 'relevance' : req.sortBy;
+  let sorted = sortRows(filtered, sortBy);
+  if (sortBy === 'relevance' && (mode === 'semantic' || mode === 'hybrid') && searchRerankEnabled()) {
+    sorted = await applySearchRerank(rawQuery, sorted);
+  }
+  const { items, page, totalPages } = paginate(sorted, req.page, req.pageSize);
 
   return {
     results: await hydrate(items),
@@ -204,5 +299,6 @@ export async function runSearch(req: SearchRequest): Promise<SearchResponse> {
     pageSize: req.pageSize,
     totalPages,
     facets: computeDynamicFacets(refined, req.filters),
+    mode,
   };
 }

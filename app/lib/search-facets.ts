@@ -270,3 +270,16 @@ export function paginate<T>(rows: readonly T[], page: number, pageSize: number) 
   const current = Math.min(Math.max(1, page), totalPages);
   return { items: rows.slice((current - 1) * pageSize, current * pageSize), page: current, totalPages };
 }
+
+/**
+ * Reciprocal Rank Fusion: รวมหลายลำดับ (เช่น ผลคำค้น + ผลความหมาย) เป็นคะแนนเดียว
+ * คะแนน = ผลรวมของ 1 / (k + อันดับ) จากทุกลำดับที่รายการนั้นปรากฏ (อันดับเริ่มที่ 1)
+ * รายการที่ติดอันดับดีในทั้งสองแบบจะขึ้นมาก่อน โดยไม่ต้องปรับสเกลคะแนนของแต่ละแบบให้เท่ากัน
+ */
+export function reciprocalRankFusion(rankings: readonly (readonly string[])[], k = 60): Map<string, number> {
+  const scores = new Map<string, number>();
+  for (const ranking of rankings) {
+    ranking.forEach((id, index) => scores.set(id, (scores.get(id) ?? 0) + 1 / (k + index + 1)));
+  }
+  return scores;
+}

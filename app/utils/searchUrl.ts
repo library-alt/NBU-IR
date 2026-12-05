@@ -1,13 +1,18 @@
 // app/utils/searchUrl.ts
 // เก็บเงื่อนไขการค้นหาไว้ใน URL เพื่อให้แชร์/บุ๊กมาร์กได้ และกดย้อนกลับแล้วผลยังอยู่
-//   ?q=คำค้น&field=author&mode=semantic&exact=1&x=AND~title~คำเพิ่ม&page=2
+//   ?q=คำค้น&field=author&mode=semantic|hybrid&exact=1&x=AND~title~คำเพิ่ม&page=2
+//   (ไม่มี mode = Keyword เพื่อให้ลิงก์เดิมยังได้ผลแบบเดิม)
 //   ?recent=1  (รายการล่าสุด)
 import type { SearchQuery } from "../types/thesis";
+
+export type SearchMode = "Keyword" | "Semantic" | "Hybrid";
+
+const MODE_PARAM: Record<string, SearchMode> = { semantic: "Semantic", hybrid: "Hybrid" };
 
 export interface UrlSearchState {
   query: string;
   searchField: string;
-  mode: "Keyword" | "Semantic";
+  mode: SearchMode;
   extraQueries: SearchQuery[];
   isExactMatch: boolean;
   fetchAll: boolean;
@@ -45,7 +50,7 @@ export function parseSearchUrl(search: string): ParsedSearchUrl {
     search: {
       query,
       searchField: params.get("field") || "all",
-      mode: params.get("mode") === "semantic" ? "Semantic" : "Keyword",
+      mode: MODE_PARAM[params.get("mode") || ""] ?? "Keyword",
       extraQueries,
       isExactMatch: params.get("exact") === "1",
       fetchAll: false,
@@ -63,7 +68,7 @@ export function buildSearchUrl(search: UrlSearchState | null, page = 1): string 
   } else {
     if (search.query.trim()) params.set("q", search.query.trim());
     if (search.searchField && search.searchField !== "all") params.set("field", search.searchField);
-    if (search.mode === "Semantic") params.set("mode", "semantic");
+    if (search.mode !== "Keyword") params.set("mode", search.mode.toLowerCase());
     if (search.isExactMatch) params.set("exact", "1");
     for (const x of search.extraQueries) {
       if (x.text.trim()) params.append("x", [x.operator, x.field, x.text.trim()].join(SEP));

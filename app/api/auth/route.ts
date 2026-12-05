@@ -1,32 +1,37 @@
 // app/api/auth/route.ts
+// เข้าสู่ระบบ/ออกจากระบบแอดมิน: cookie มีลายเซ็นและวันหมดอายุ (ดู lib/session.ts) + จำกัดการเดารหัสผ่าน
 import { NextResponse } from 'next/server';
+import { AppError, handleRouteError, readJson } from '../../lib/errors';
+import { RATE_LIMITS, enforceRateLimit } from '../../lib/rate-limit';
+import { ADMIN_COOKIE, SESSION_TTL_SECONDS, createSessionToken, passwordMatches, sessionSecret } from '../../lib/session';
+
+export const dynamic = 'force-dynamic';
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'strict' as const,
+  path: '/',
+};
 
 export async function POST(req: Request) {
   try {
-    const { password } = await req.json();
-    const correctPassword = process.env.ADMIN_PASSWORD;
+    await enforceRateLimit(req, RATE_LIMITS.login);
+    if (!sessionSecret()) throw new AppError(500, 'ระบบยังไม่ได้ตั้งค่ารหัสผ่านผู้ดูแล (ADMIN_PASSWORD)');
+    const body = (await readJson(req)) as { password?: unknown } | null;
+    if (!passwordMatches(body?.password)) throw new AppError(401, 'รหัสผ่านไม่ถูกต้อง');
 
-    if (password === correctPassword) {
-      const response = NextResponse.json({ success: true });
-      // สร้าง Cookie อายุ 1 วัน
-      response.cookies.set('admin_session', 'true', {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 60 * 60 * 24, 
-        path: '/',
-      });
-      return response;
-    }
-
-    return NextResponse.json({ error: 'รหัสผ่านไม่ถูกต้อง' }, { status: 401 });
-  } catch (error) {
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    const response = NextResponse.json({ success: true });
+    response.cookies.set(ADMIN_COOKIE, createSessionToken(), { ...cookieOptions, maxAge: SESSION_TTL_SECONDS });
+    return response;
+  } catch (err) {
+    return handleRouteError(err, 'auth');
   }
 }
 
-// สำหรับการ Logout
+/** ออกจากระบบ */
 export async function DELETE() {
   const response = NextResponse.json({ success: true });
-  response.cookies.delete('admin_session');
+  response.cookies.set(ADMIN_COOKIE, '', { ...cookieOptions, maxAge: 0 });
   return response;
 }

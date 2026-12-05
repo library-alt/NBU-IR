@@ -1,6 +1,7 @@
 // app/api/admin/summarize/route.ts
 // ให้ AI สรุปงานวิจัยฉบับเต็ม และสกัดระเบียบวิธีวิจัย
 import { NextResponse } from 'next/server';
+import { assertAdmin } from '../../../lib/admin-auth';
 import { handleRouteError, readJson } from '../../../lib/errors';
 import { completeJson } from '../../../lib/openai';
 import { summarizeRequestSchema } from '../../../lib/validation';
@@ -47,6 +48,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 export async function POST(req: Request) {
   try {
+    assertAdmin(req);
     const { text } = summarizeRequestSchema.parse(await readJson(req));
     const { data } = await completeJson(
       [

@@ -42,3 +42,11 @@ export function getSemanticSearchConfig() {
     maxResults: Math.round(numberFromEnv('SEMANTIC_MAX_RESULTS', 200, 1, 5000)),
   };
 }
+
+/** ค้นแบบผสม (Hybrid): ผลจากความหมายที่นำมารวมกับผลคำค้น — จำนวนสูงสุดและ similarity ขั้นต่ำ */
+export function getHybridSearchConfig() {
+  return {
+    minSimilarity: numberFromEnv('HYBRID_MIN_SIMILARITY', 0.3, 0, 1),
+    maxSemantic: Math.round(numberFromEnv('HYBRID_SEMANTIC_LIMIT', 50, 1, 1000)),
+  };
+}

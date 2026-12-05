@@ -55,6 +55,22 @@ export function buildThesisEmbeddingText(t: EmbeddingSource): string {
   return `ชื่อเรื่อง: ${t.title_th ?? ''} \nสาขาวิชา/ประเภท: ${t.major ?? ''} ${t.resource_type ?? ''}\nผู้แต่ง: ${t.author ?? ''} \nคำสืบค้น: ${t.keywords ?? ''} \nบทคัดย่อ: ${t.abstract_th ?? ''}`;
 }
 
+const THAI_DIGITS = /[\u0E50-\u0E59]/g;
+
+/**
+ * ทำให้ปีที่พิมพ์เป็น พ.ศ. 4 หลัก: แปลงเลขไทย, ตัด "พ.ศ."/"ค.ศ." และแปลงปี ค.ศ. (1900-2399) เป็น พ.ศ.
+ * ถ้าไม่พบปี 4 หลัก คืนค่าเดิม (ล้างช่องว่างแล้ว)
+ */
+export function normalizePublishYear(value: unknown): string | null {
+  const text = cleanText(value);
+  if (!text) return null;
+  const arabic = text.replace(THAI_DIGITS, (d) => String(d.charCodeAt(0) - 0x0e50));
+  const match = arabic.match(/(?:^|\D)(\d{4})(?:\D|$)/);
+  if (!match) return text;
+  const year = Number(match[1]);
+  return String(year >= 1900 && year < 2400 ? year + 543 : year);
+}
+
 /** แปลงปี พ.ศ. → ค.ศ. (คืน null ถ้าไม่พบปี 4 หลัก) */
 export function toGregorianYear(year: string | null | undefined): number | null {
   const match = (year || '').match(/\d{4}/);

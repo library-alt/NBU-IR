@@ -1,13 +1,14 @@
 // app/api/admin/route.ts
 // GET: ตารางข้อมูล (ค้นหา/กรอง/แบ่งหน้า) | POST: สถิติการนำเข้า | PUT: แก้ไข | DELETE: ลบ
 import { NextResponse } from 'next/server';
+import { assertAdmin } from '../../lib/admin-auth';
 import { loadAuthorityResolver } from '../../lib/authority/server';
 import { isMissingFunction } from '../../lib/db-errors';
 import { AppError, handleRouteError, readJson } from '../../lib/errors';
 import { embedText } from '../../lib/openai';
 import { toIlikePattern } from '../../lib/search-query';
 import { getAdminSupabase } from '../../lib/supabase';
-import { EMBEDDING_SOURCE_FIELDS, PUBLIC_THESIS_COLUMNS, buildThesisEmbeddingText } from '../../lib/thesis';
+import { EMBEDDING_SOURCE_FIELDS, PUBLIC_THESIS_COLUMNS, buildThesisEmbeddingText, normalizePublishYear } from '../../lib/thesis';
 import { idSchema, statsRangeSchema, thesisUpdateSchema } from '../../lib/validation';
 
 const PAGE_SIZE = 20;
@@ -16,6 +17,7 @@ const ADMIN_LIST_SELECT = [...PUBLIC_THESIS_COLUMNS, 'pid', 'doi', 'created_at']
 
 export async function GET(req: Request) {
   try {
+    assertAdmin(req);
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search') || '';
     const resourceType = searchParams.get('resource_type') || '';
@@ -108,6 +110,7 @@ async function statsViaScan(start: string | null, end: string | null) {
 /** สถิติการนำเข้าตามช่วงเวลา */
 export async function POST(req: Request) {
   try {
+    assertAdmin(req);
     const { startYear, endYear, startMonth, endMonth } = statsRangeSchema.parse(await readJson(req));
     const { start, end } = statsRange(startYear, endYear, startMonth, endMonth);
     const viaRpc = await statsViaRpc(start, end);
@@ -123,6 +126,7 @@ export async function POST(req: Request) {
 /** แก้ไขข้อมูล: รับเฉพาะฟิลด์ที่อนุญาต ปรับค่าตาม Authority Control และสร้าง embedding ใหม่เมื่อเนื้อหาเปลี่ยน */
 export async function PUT(req: Request) {
   try {
+    assertAdmin(req);
     const { id, ...fields } = thesisUpdateSchema.parse(await readJson(req));
     const update: Record<string, unknown> = Object.fromEntries(
       Object.entries(fields).filter(([, v]) => v !== undefined),
@@ -130,12 +134,13 @@ export async function PUT(req: Request) {
     if (Object.keys(update).length === 0) throw new AppError(400, 'ไม่มีข้อมูลที่ต้องแก้ไข');
 
     const resolve = await loadAuthorityResolver();
-    for (const key of ['major', 'resource_type', 'education_level'] as const) {
+    for (const key of ['major', 'resource_type', 'education_level', 'research_type'] as const) {
       if (key in update) update[key] = resolve(key, update[key] as string | null);
     }
     for (const key of ['advisor_1', 'advisor_2', 'advisor_3'] as const) {
       if (key in update) update[key] = resolve('advisor', update[key] as string | null);
     }
+    if ('publish_year' in update) update.publish_year = normalizePublishYear(update.publish_year);
     if ('doi' in update) update.doi = (update.doi as string | null)?.trim() || null;
 
     const supabase = getAdminSupabase();
@@ -173,6 +178,7 @@ export async function PUT(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    assertAdmin(req);
     const id = idSchema.parse(new URL(req.url).searchParams.get('id'));
     const { error } = await getAdminSupabase().from('theses').delete().eq('id', id);
     if (error) throw error;

@@ -4,6 +4,7 @@
 import { useState, useRef, useEffect } from "react";
 import { X, Send, Bot, User, Loader2, Sparkles, FileText, Quote, CheckCircle2, HelpCircle, ArrowRight } from "lucide-react";
 import { Thesis } from "../../types/thesis";
+import { readNdjson } from "../../lib/chat-stream";
 
 interface ThesisChatModalProps {
   thesis: Thesis;
@@ -13,6 +14,8 @@ interface ThesisChatModalProps {
 interface SourceSnippet {
   page: number;
   content: string;
+  chapter?: number | null;
+  isSummary?: boolean;
 }
 
 interface ChatMessage {
@@ -20,6 +23,8 @@ interface ChatMessage {
   content: string;
   sources?: SourceSnippet[];
   suggestedQuestions?: string[];
+  /** กำลังทยอยรับคำตอบ */
+  streaming?: boolean;
 }
 
 export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
@@ -40,13 +45,16 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  // เริ่มได้รับข้อความคำตอบแล้ว (ซ่อนข้อความ "กำลังค้นหา...")
+  const [streaming, setStreaming] = useState(false);
   const [activeSource, setActiveSource] = useState<SourceSnippet | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { 
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); 
-  }, [messages, loading]);
+  useEffect(() => {
+    // ระหว่างทยอยรับคำตอบ เลื่อนแบบทันที (smooth ทุกตัวอักษรจะกระตุก)
+    messagesEndRef.current?.scrollIntoView({ behavior: streaming ? 'auto' : 'smooth' });
+  }, [messages, loading, streaming]);
 
   const sendQuestion = async (userQuestion: string) => {
     if (!userQuestion.trim() || loading) return;
@@ -54,6 +62,17 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
     setInput("");
     setMessages(prev => [...prev, { role: 'user', content: userQuestion }]);
     setLoading(true);
+    setStreaming(false);
+
+    // อัปเดตข้อความคำตอบล่าสุด (ข้อความสุดท้ายในรายการ)
+    const updateAnswer = (patch: (m: ChatMessage) => ChatMessage) =>
+      setMessages(prev => prev.map((m, i) => (i === prev.length - 1 && m.role === 'assistant' ? patch(m) : m)));
+    const fail = (message: string) =>
+      setMessages(prev => {
+        const last = prev[prev.length - 1];
+        const base = last?.role === 'assistant' && last.streaming ? prev.slice(0, -1) : prev;
+        return [...base, { role: 'assistant', content: message, suggestedQuestions: DEFAULT_QUESTIONS }];
+      });
 
     try {
       const res = await fetch('/api/chat', {
@@ -61,30 +80,37 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ thesisId: thesis.id, question: userQuestion })
       });
-      
-      const data = await res.json();
-      if (res.ok && data.answer) {
-        setMessages(prev => [...prev, { 
-          role: 'assistant', 
-          content: data.answer,
-          sources: data.sources,
-          suggestedQuestions: (data.suggestedQuestions && data.suggestedQuestions.length > 0) ? data.suggestedQuestions : DEFAULT_QUESTIONS
-        }]);
-      } else {
-        setMessages(prev => [...prev, { 
-          role: 'assistant', 
-          content: `ขออภัยครับ: ${data.error || 'ไม่สามารถค้นหาคำตอบได้'}`,
-          suggestedQuestions: DEFAULT_QUESTIONS
-        }]);
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        fail(`ขออภัยครับ: ${data.error || 'ไม่สามารถค้นหาคำตอบได้'}`);
+        return;
       }
+
+      setMessages(prev => [...prev, { role: 'assistant', content: '', streaming: true }]);
+      for await (const event of readNdjson(res.body)) {
+        if (event.type === 'sources') {
+          updateAnswer(m => ({ ...m, sources: event.sources }));
+        } else if (event.type === 'delta') {
+          setStreaming(true);
+          updateAnswer(m => ({ ...m, content: m.content + event.text }));
+        } else if (event.type === 'suggestions') {
+          updateAnswer(m => ({ ...m, suggestedQuestions: event.items }));
+        } else if (event.type === 'error') {
+          fail(event.message);
+          return;
+        }
+      }
+      updateAnswer(m => ({
+        ...m,
+        streaming: false,
+        content: m.content.trim() || 'ขออภัยครับ ไม่สามารถสร้างคำตอบได้',
+        suggestedQuestions: m.suggestedQuestions?.length ? m.suggestedQuestions : DEFAULT_QUESTIONS,
+      }));
     } catch {
-      setMessages(prev => [...prev, { 
-        role: 'assistant', 
-        content: "เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง",
-        suggestedQuestions: DEFAULT_QUESTIONS
-      }]);
-    } finally { 
-      setLoading(false); 
+      fail("เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      setLoading(false);
+      setStreaming(false);
     }
   };
 
@@ -154,7 +180,7 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
 
         {/* รายการข้อความแชท */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50 dark:bg-slate-950">
-          {messages.map((m, idx) => (
+          {messages.filter(m => !(m.streaming && !m.content)).map((m, idx) => (
             <div key={idx} className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               {m.role === 'assistant' && (
                 <div className="w-8 h-8 rounded-full bg-purple-600 text-white flex items-center justify-center shrink-0 mt-1 shadow-sm">
@@ -168,6 +194,7 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
                   : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-800 rounded-tl-none'
               }`}>
                 {m.role === 'assistant' ? renderAnswerWithCitations(m.content, m.sources) : m.content}
+                {m.streaming && <span className="inline-block w-2 h-4 ml-0.5 align-middle bg-purple-500 animate-pulse rounded-sm" aria-hidden />}
               </div>
               
               {m.role === 'user' && (
@@ -178,7 +205,7 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
             </div>
           ))}
 
-          {loading && (
+          {loading && !streaming && (
             <div className="flex items-center gap-3 text-slate-400 text-xs font-bold pl-11">
               <Loader2 className="w-4 h-4 animate-spin text-purple-600" /> 
               AI กำลังค้นหาข้อมูลจากวิทยานิพนธ์และเรียบเรียงคำตอบ...

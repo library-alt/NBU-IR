@@ -99,7 +99,7 @@ export function ThesisCard({
           <Calendar className="w-3.5 h-3.5" />{item.publish_year ? `${item.publish_year}` : t.noYear}
         </button>
         
-        {item.similarity && searchMode === "Semantic" && (
+        {item.similarity && searchMode !== "Keyword" && (
           <span className="text-emerald-600 dark:text-emerald-400 font-bold ml-auto bg-emerald-50 dark:bg-emerald-900/20 px-3 py-1.5 rounded-lg border border-emerald-100 dark:border-emerald-800/50">
             {t.accuracy} {Math.min(99.9, Math.max(1, ((item.similarity - 0.35) * 2.2) * 100)).toFixed(1)}%
           </span>

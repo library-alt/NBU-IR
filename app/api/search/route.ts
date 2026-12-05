@@ -1,8 +1,10 @@
 // app/api/search/route.ts
 // API สาธารณะ: ค้นหา (Keyword / Semantic), ดึงรายการเดียว, สถิติการใช้งาน, บันทึกยอดวิว/ดาวน์โหลด
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { AppError, handleRouteError, readJson } from '../../lib/errors';
 import { isMissingFunction } from '../../lib/db-errors';
+import { RATE_LIMITS, enforceRateLimit } from '../../lib/rate-limit';
+import { logSearch } from '../../lib/search-log';
 import { runSearch } from '../../lib/search-service';
 import { getPublicSupabase } from '../../lib/supabase';
 import { PUBLIC_THESIS_SELECT } from '../../lib/thesis';
@@ -79,8 +81,20 @@ async function getMajors() {
   return NextResponse.json({ majors: data || [] });
 }
 
-async function search(body: Body) {
-  return NextResponse.json(await runSearch(searchRequestSchema.parse(body)));
+async function search(body: Body, req: Request) {
+  const request = searchRequestSchema.parse(body);
+  const usesAi = !request.fetchAll && (request.mode === 'Semantic' || request.mode === 'Hybrid');
+  await enforceRateLimit(req, usesAi ? RATE_LIMITS.aiSearch : RATE_LIMITS.search);
+
+  const result = await runSearch(request);
+
+  // บันทึกคำค้น 1 ครั้งต่อการกดค้นหา (searchId เดิม = เปลี่ยนหน้า/ตัวกรอง ไม่บันทึกซ้ำ) หลังส่งผลให้ผู้ใช้แล้ว
+  const query = request.query.trim();
+  if (request.searchId && query && !request.fetchAll) {
+    const searchId = request.searchId;
+    after(() => logSearch({ searchId, query, mode: result.mode, field: request.searchField, results: result.baseTotal }));
+  }
+  return NextResponse.json(result);
 }
 
 export async function POST(req: Request) {
@@ -91,7 +105,7 @@ export async function POST(req: Request) {
     if (body.getStats) return await getStats(body);
     if (body.trackStat) return await trackStat(body);
     if (body.getMajors) return await getMajors();
-    return await search(body);
+    return await search(body, req);
   } catch (err) {
     return handleRouteError(err, 'search');
   }
