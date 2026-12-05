@@ -164,6 +164,33 @@ export function computeFacets(rows: readonly Row[]): Facets {
   };
 }
 
+type FacetGroup = keyof Facets;
+const FACET_GROUPS: FacetGroup[] = ['resources', 'years', 'advisors', 'majors', 'researchTypes', 'sampleRanges', 'instruments', 'statistics'];
+
+/** ตัวกรองทั้งหมด ยกเว้นของกลุ่มที่ระบุ (กลุ่มปีรวมช่วงปีด้วย) */
+function withoutGroup(f: Filters, group: FacetGroup): Filters {
+  const rest: Filters = { ...f, [group]: [] };
+  if (group === 'years') { rest.yearMin = null; rest.yearMax = null; }
+  return rest;
+}
+
+/**
+ * นับ facet แบบปรับตามตัวกรองที่เลือก (disjunctive faceting):
+ * แต่ละกลุ่มนับจากแถวที่ผ่านตัวกรองของ "กลุ่มอื่น" — ค่าที่ไม่เกี่ยวข้องจะหายไป
+ * แต่ตัวเลือกในกลุ่มเดียวกันยังอยู่ให้เลือกเพิ่มได้ (OR) และค่าที่ติ๊กไว้จะแสดงเสมอแม้เหลือ 0
+ */
+export function computeDynamicFacets(rows: readonly Row[], f: Filters): Facets {
+  const facets = {} as Facets;
+  for (const group of FACET_GROUPS) {
+    const others = withoutGroup(f, group);
+    const counted = computeFacets(rows.filter((r) => matchesFilters(r, others)))[group];
+    const present = new Set(counted.map((v) => v.val));
+    const selectedMissing = f[group].filter((v) => !present.has(v)).map((val) => ({ val, count: 0 }));
+    facets[group] = [...counted, ...selectedMissing];
+  }
+  return facets;
+}
+
 /** คอลัมน์ที่ต้องดึงเพิ่มเพื่อใช้ "ค้นหาในผลลัพธ์" */
 export function refineColumns(refine: readonly RefineQuery[]): string[] {
   const cols = new Set<string>();

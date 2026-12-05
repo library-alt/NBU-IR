@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  EMPTY_FILTERS, computeFacets, relevanceScore, getSampleBucket, matchesFilters, matchesRefine, paginate, refineColumns, sortRows, splitTags,
+  EMPTY_FILTERS, computeDynamicFacets, computeFacets, relevanceScore, getSampleBucket, matchesFilters, matchesRefine, paginate, refineColumns, sortRows, splitTags,
   type Row,
 } from '../app/lib/search-facets';
 import { relevanceTerms } from '../app/lib/search-query';
@@ -85,5 +85,26 @@ describe('search facets', () => {
     expect(req.filters.yearMin).toBeNull();
     expect(req.filters.majors).toEqual([]);
     expect(searchRequestSchema.parse({ query: 'x' }).filters.resources).toEqual([]);
+  });
+});
+
+describe('dynamic facets', () => {
+  it('narrows other groups but keeps every option in the selected group', () => {
+    const f = computeDynamicFacets(rows, { ...EMPTY_FILTERS, majors: ['การศึกษา'] });
+    // กลุ่มอื่นเหลือเฉพาะค่าที่เกี่ยวข้องกับสาขาที่เลือก
+    expect(f.resources).toEqual([{ val: 'การค้นคว้าอิสระ', count: 1 }]);
+    expect(f.years).toEqual([{ val: '2567', count: 1 }]);
+    expect(f.instruments).toEqual([]);
+    // กลุ่มสาขายังแสดงครบเพื่อเลือกเพิ่มแบบ OR
+    expect(f.majors.map((m) => m.val).sort()).toEqual(['การจัดการ', 'การศึกษา'].sort());
+  });
+
+  it('keeps selected values with count 0 and ignores the year range for the year group', () => {
+    const f = computeDynamicFacets(rows, { ...EMPTY_FILTERS, majors: ['การศึกษา'], instruments: ['แบบสอบถาม'], yearMin: 2566 });
+    expect(f.instruments).toEqual([{ val: 'แบบสอบถาม', count: 0 }]);
+    expect(f.majors).toEqual([{ val: 'การจัดการ', count: 1 }, { val: 'การศึกษา', count: 0 }]);
+    const g = computeDynamicFacets(rows, { ...EMPTY_FILTERS, yearMin: 2566 });
+    expect(g.years.map((y) => y.val)).toEqual(['2567', '2565']);
+    expect(g.resources.find((r) => r.val === 'วิทยานิพนธ์')?.count).toBe(1);
   });
 });

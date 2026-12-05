@@ -11,7 +11,7 @@ import { AppError } from './errors';
 import { embedText } from './openai';
 import {
   FACET_COLUMNS, RELEVANCE_COLUMNS, type Facets, type Row, type SortOption,
-  computeFacets, relevanceScore, matchesFilters, matchesRefine, paginate, refineColumns, sortRows,
+  computeDynamicFacets, relevanceScore, matchesFilters, matchesRefine, paginate, refineColumns, sortRows,
 } from './search-facets';
 import { buildCondition, notColumnsForField, parseBooleanQuery, relevanceTerms, toIlikePattern } from './search-query';
 import { getPublicSupabase } from './supabase';
@@ -191,7 +191,8 @@ export async function runSearch(req: SearchRequest): Promise<SearchResponse> {
     for (const row of base) row.score = relevanceScore(row, terms);
   }
 
-  const filtered = base.filter((r) => matchesFilters(r, req.filters) && matchesRefine(r, req.refine));
+  const refined = base.filter((r) => matchesRefine(r, req.refine));
+  const filtered = refined.filter((r) => matchesFilters(r, req.filters));
   const sortBy: SortOption = semantic ? 'relevance' : req.sortBy;
   const { items, page, totalPages } = paginate(sortRows(filtered, sortBy), req.page, req.pageSize);
 
@@ -202,6 +203,6 @@ export async function runSearch(req: SearchRequest): Promise<SearchResponse> {
     page,
     pageSize: req.pageSize,
     totalPages,
-    facets: computeFacets(base),
+    facets: computeDynamicFacets(refined, req.filters),
   };
 }
