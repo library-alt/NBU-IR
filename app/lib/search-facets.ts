@@ -11,6 +11,35 @@ export const FACET_COLUMNS = [
   'research_type', 'sample_size', 'instruments', 'statistics',
 ] as const;
 
+/** น้ำหนักของแต่ละช่องเมื่อคำนวณความเกี่ยวข้อง (โหมด Keyword) */
+export const RELEVANCE_WEIGHTS: Record<string, number> = {
+  title_th: 6, title_en: 4, keywords: 4, author: 3, advisor_1: 2, advisor_2: 2, advisor_3: 2, call_number: 2, major: 1,
+};
+export const RELEVANCE_COLUMNS = Object.keys(RELEVANCE_WEIGHTS);
+
+const normalizeForMatch = (v: unknown) => str(v).toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * คะแนนความเกี่ยวข้องของ 1 แถวกับคำค้น: พบคำในช่องที่สำคัญกว่าได้คะแนนมากกว่า
+ * ชื่อเรื่องตรงทั้งหมด/ขึ้นต้นด้วยคำค้นได้คะแนนเพิ่ม (แถวที่พบเฉพาะในบทคัดย่อได้ 0 แต่ยังอยู่ในผลลัพธ์)
+ */
+export function relevanceScore(row: Row, terms: readonly string[]): number {
+  let score = 0;
+  for (const term of terms) {
+    const words = normalizeForMatch(term).split(' ').filter(Boolean);
+    if (words.length === 0) continue;
+    for (const [col, weight] of Object.entries(RELEVANCE_WEIGHTS)) {
+      const value = normalizeForMatch(row[col]);
+      if (value && words.every((w) => value.includes(w))) score += weight;
+    }
+    const title = normalizeForMatch(row.title_th);
+    const phrase = words.join(' ');
+    if (title === phrase) score += 10;
+    else if (title.startsWith(phrase)) score += 3;
+  }
+  return score;
+}
+
 /** คอลัมน์ที่ช่อง "ค้นหาในผลลัพธ์" แต่ละแบบใช้ */
 const REFINE_COLUMNS: Record<string, string[]> = {
   all: ['title_th', 'title_en', 'author', 'keywords', 'major', 'abstract_th'],
@@ -199,7 +228,8 @@ export function sortRows<T extends Row>(rows: T[], sortBy: SortOption): T[] {
   };
   const year = (r: Row) => Number(r.publish_year || 0) || 0;
   const cmp: Record<SortOption, (a: Row, b: Row) => number> = {
-    relevance: (a, b) => (Number(b.similarity) || 0) - (Number(a.similarity) || 0),
+    relevance: (a, b) =>
+      (Number(b.score ?? b.similarity) || 0) - (Number(a.score ?? a.similarity) || 0) || year(b) - year(a),
     newest: (a, b) => year(b) - year(a),
     oldest: (a, b) => year(a) - year(b),
     alphabeticalAsc: (a, b) => str(a.title_th).localeCompare(str(b.title_th)),

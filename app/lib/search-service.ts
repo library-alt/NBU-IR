@@ -5,13 +5,15 @@
 //  3) ดึงข้อมูลเต็มเฉพาะรายการในหน้าที่แสดง
 import 'server-only';
 import type { z } from 'zod';
+import { isMissingFunction } from './db-errors';
+import { getSemanticSearchConfig } from './env';
 import { AppError } from './errors';
 import { embedText } from './openai';
 import {
-  FACET_COLUMNS, type Facets, type Row, type SortOption,
-  computeFacets, matchesFilters, matchesRefine, paginate, refineColumns, sortRows,
+  FACET_COLUMNS, RELEVANCE_COLUMNS, type Facets, type Row, type SortOption,
+  computeFacets, relevanceScore, matchesFilters, matchesRefine, paginate, refineColumns, sortRows,
 } from './search-facets';
-import { buildCondition, notColumnsForField, parseBooleanQuery, toIlikePattern } from './search-query';
+import { buildCondition, notColumnsForField, parseBooleanQuery, relevanceTerms, toIlikePattern } from './search-query';
 import { getPublicSupabase } from './supabase';
 import { PUBLIC_THESIS_SELECT } from './thesis';
 import type { searchRequestSchema } from './validation';
@@ -32,8 +34,7 @@ export interface SearchResponse {
 
 const FETCH_STEP = 1000;
 const RECENT_LIMIT = 20;
-const SEMANTIC_THRESHOLD = 0.05;
-const SEMANTIC_LIMIT = 5000;
+const ID_BATCH = 300;
 
 // ---- แคช embedding ของคำค้น (เปลี่ยนหน้า/ตัวกรองไม่ต้องเรียก OpenAI ซ้ำ) ----
 const EMBED_CACHE_MAX = 200;
@@ -55,7 +56,7 @@ function cachedEmbedding(text: string): Promise<number[]> {
 }
 
 function lightSelect(req: SearchRequest): string {
-  return [...new Set<string>([...FACET_COLUMNS, ...refineColumns(req.refine)])].join(', ');
+  return [...new Set<string>([...FACET_COLUMNS, ...RELEVANCE_COLUMNS, ...refineColumns(req.refine)])].join(', ');
 }
 
 /** ขั้นที่ 1 (Keyword): ดึงทุกแถวที่ตรงคำค้น เฉพาะคอลัมน์เบา เรียงตาม id เพื่อให้ช่วง range ไม่ซ้ำ/ไม่ตกหล่น */
@@ -116,20 +117,43 @@ async function recentRows(select: string): Promise<Row[]> {
   return (data || []) as unknown as Row[];
 }
 
-/** ขั้นที่ 1 (Semantic): เรียก match_theses แล้วเลือกเฉพาะคอลัมน์เบา (ถ้า RPC ไม่รองรับ select ให้ดึงทั้งแถว) */
+/** ดึงคอลัมน์เบาของรายการตาม id (ทีละชุด) */
+async function rowsByIds(ids: (string | number)[], select: string): Promise<Row[]> {
+  const rows: Row[] = [];
+  for (let i = 0; i < ids.length; i += ID_BATCH) {
+    const { data, error } = await getPublicSupabase().from('theses').select(select).in('id', ids.slice(i, i + ID_BATCH));
+    if (error) throw error;
+    rows.push(...((data || []) as unknown as Row[]));
+  }
+  return rows;
+}
+
+/**
+ * ขั้นที่ 1 (Semantic): หา id + similarity ด้วย match_thesis_ids แล้วดึงคอลัมน์เบาที่ตัวกรองต้องใช้
+ * (ถ้ายังไม่ได้รัน migration 20261205000006 ใช้ match_theses เดิม)
+ */
 async function semanticRows(rawQuery: string, select: string): Promise<Row[]> {
   const embedding = await cachedEmbedding(rawQuery);
-  const args = { query_embedding: embedding, match_threshold: SEMANTIC_THRESHOLD, match_count: SEMANTIC_LIMIT };
+  const { minSimilarity, maxResults } = getSemanticSearchConfig();
+  const args = { query_embedding: embedding, match_threshold: minSimilarity, match_count: maxResults };
   const supabase = getPublicSupabase();
-  const narrow = await supabase.rpc('match_theses', args).select(`${select}, similarity`);
-  if (!narrow.error) return (narrow.data || []) as unknown as Row[];
-  const full = await supabase.rpc('match_theses', args);
-  if (full.error) throw full.error;
-  return ((full.data || []) as Row[]).map((r) => {
-    const { embedding: _embedding, ...rest } = r;
-    void _embedding;
-    return rest as Row;
-  });
+
+  let matches: { id: string | number; similarity: number }[];
+  const res = await supabase.rpc('match_thesis_ids', args);
+  if (!res.error) {
+    matches = (res.data || []) as typeof matches;
+  } else if (isMissingFunction(res.error)) {
+    console.warn('[search] ไม่พบ RPC match_thesis_ids — กรุณารัน migration 20261205000006');
+    const legacy = await supabase.rpc('match_theses', args);
+    if (legacy.error) throw legacy.error;
+    matches = ((legacy.data || []) as Row[]).map((r) => ({ id: r.id, similarity: Number(r.similarity) || 0 }));
+  } else {
+    throw res.error;
+  }
+
+  const similarity = new Map(matches.map((m) => [String(m.id), Number(m.similarity) || 0]));
+  const rows = await rowsByIds(matches.map((m) => m.id), select);
+  return rows.map((r) => ({ ...r, similarity: similarity.get(String(r.id)) ?? 0 }));
 }
 
 /** ขั้นที่ 3: ดึงข้อมูลเต็มของรายการในหน้า โดยคงลำดับเดิมและค่า similarity */
@@ -161,6 +185,11 @@ export async function runSearch(req: SearchRequest): Promise<SearchResponse> {
     : semantic
       ? await semanticRows(rawQuery, select)
       : await keywordRows(req, rawQuery, select);
+
+  if (!semantic) {
+    const terms = relevanceTerms(rawQuery, req.extraQueries);
+    for (const row of base) row.score = relevanceScore(row, terms);
+  }
 
   const filtered = base.filter((r) => matchesFilters(r, req.filters) && matchesRefine(r, req.refine));
   const sortBy: SortOption = semantic ? 'relevance' : req.sortBy;

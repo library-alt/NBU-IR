@@ -29,3 +29,16 @@ export function getDuplicateThreshold(): number {
   const raw = Number(optionalEnv('DUPLICATE_SIMILARITY_THRESHOLD'));
   return Number.isFinite(raw) && raw > 0 && raw <= 1 ? raw : 0.95;
 }
+
+function numberFromEnv(name: string, fallback: number, min: number, max: number): number {
+  const value = Number(optionalEnv(name));
+  return Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+}
+
+/** ค้นแบบ Semantic: ค่า cosine similarity ขั้นต่ำ (0-1) และจำนวนผลลัพธ์สูงสุด */
+export function getSemanticSearchConfig() {
+  return {
+    minSimilarity: numberFromEnv('SEMANTIC_MIN_SIMILARITY', 0.25, 0, 1),
+    maxResults: Math.round(numberFromEnv('SEMANTIC_MAX_RESULTS', 200, 1, 5000)),
+  };
+}

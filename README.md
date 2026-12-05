@@ -23,6 +23,8 @@ npm run dev
 | `OAI_ADMIN_EMAIL` | – | อีเมลผู้ดูแลใน OAI-PMH `Identify` |
 | `OAI_REPOSITORY_IDENTIFIER` | – | ส่วน `repositoryIdentifier` ของ OAI identifier (ค่าเริ่มต้น = hostname ของเว็บ) |
 | `DUPLICATE_SIMILARITY_THRESHOLD` | – | ค่า similarity ที่ถือว่าอาจซ้ำตอนนำเข้า (ค่าเริ่มต้น `0.95`) |
+| `SEMANTIC_MIN_SIMILARITY` | – | ค้นแบบ Semantic: similarity ขั้นต่ำที่แสดง (ค่าเริ่มต้น `0.25`) |
+| `SEMANTIC_MAX_RESULTS` | – | ค้นแบบ Semantic: จำนวนผลลัพธ์สูงสุด (ค่าเริ่มต้น `200`) |
 
 > `next build` ทำงานได้แม้ไม่มี env — client ของ Supabase/OpenAI ถูกสร้างตอนใช้งานจริงเท่านั้น
 
@@ -35,6 +37,7 @@ npm run dev
 3. `20261205000003_duplicate_detection.sql` — HNSW index บน embedding, ตาราง `duplicate_dismissals`, RPC `find_similar_theses`, `find_duplicate_candidates`
 4. `20261205000004_search_and_stats.sql` — trigram index (`pg_trgm`) สำหรับการค้นหา, RPC `increment_thesis_stat` (นับยอดวิว/ดาวน์โหลดแบบ atomic) และ `thesis_import_stats` (สถิติแอดมินด้วย GROUP BY)
 5. `20261205000005_compact_thesis_chunks.sql` — ลดพื้นที่ข้อมูล Chat AI: ลบ ivfflat index ของ `thesis_chunks`, เปลี่ยน embedding เป็น `halfvec(512)`, เพิ่มคอลัมน์ `chapter` / `is_summary` และปรับ `hybrid_search_thesis_chunks` (ต้องใช้ pgvector ≥ 0.7)
+6. `20261205000006_search_relevance.sql` — RPC `match_thesis_ids` (ค้นแบบ Semantic คืนเฉพาะ id + similarity) และ trigram index บนบทคัดย่อ
 
 > หมายเหตุ: schema เดิม (`theses`, `thesis_chunks`, `usage_logs`, RPC `match_theses`, `hybrid_search_thesis_chunks`, `get_top_stats_by_date`, view `view_major_counts`) ยังไม่มีไฟล์ SQL ใน repo ควร export จาก Supabase มาเก็บไว้
 
@@ -48,6 +51,9 @@ npm run dev
 แล้วตอบกลับเฉพาะรายการในหน้านั้น พร้อม `total`, `totalPages` และจำนวนของแต่ละตัวกรอง (`facets`)
 เซิร์ฟเวอร์ดึงเฉพาะคอลัมน์ที่ใช้กรอง (ไม่มีบทคัดย่อ/embedding) แล้วค่อยดึงข้อมูลเต็มเฉพาะหน้าที่แสดง
 โหมด Semantic แคช embedding ของคำค้นไว้ เปลี่ยนหน้า/ตัวกรองจึงไม่เรียก OpenAI ซ้ำ
+- โหมด Keyword เรียงตาม "ตรงที่สุด" เป็นค่าเริ่มต้น (พบในชื่อเรื่อง > คำสำคัญ > ผู้แต่ง/อาจารย์ > สาขา) และช่อง "ทุกเขตข้อมูล" ค้นในบทคัดย่อด้วย
+- ไฮไลต์คำค้นบนการ์ด ถ้าคำค้นอยู่แค่ในบทคัดย่อจะแสดงข้อความช่วงที่พบ
+- เงื่อนไขการค้นหาและเลขหน้าอยู่ใน URL (`?q=...&field=...&mode=semantic&page=2`) แชร์ลิงก์/กดย้อนกลับได้ (ตัวกรองด้านข้างยังไม่เก็บใน URL)
 
 ### Chat AI (ถาม-ตอบกับงานวิจัย)
 

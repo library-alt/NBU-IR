@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  EMPTY_FILTERS, computeFacets, getSampleBucket, matchesFilters, matchesRefine, paginate, refineColumns, sortRows, splitTags,
+  EMPTY_FILTERS, computeFacets, relevanceScore, getSampleBucket, matchesFilters, matchesRefine, paginate, refineColumns, sortRows, splitTags,
   type Row,
 } from '../app/lib/search-facets';
+import { relevanceTerms } from '../app/lib/search-query';
 import { searchRequestSchema } from '../app/lib/validation';
 
 const rows: Row[] = [
@@ -61,11 +62,25 @@ describe('search facets', () => {
     expect(paginate([], 1, 10)).toEqual({ items: [], page: 1, totalPages: 1 });
   });
 
+  it('scores relevance by field weight and title match', () => {
+    const exact = { id: 1, title_th: 'ภาวะผู้นำ', keywords: '' };
+    const inTitle = { id: 2, title_th: 'ภาวะผู้นำของครู', keywords: 'ภาวะผู้นำ' };
+    const inKeywords = { id: 3, title_th: 'การบริหาร', keywords: 'ภาวะผู้นำ' };
+    const abstractOnly = { id: 4, title_th: 'อื่น' };
+    const scores = [exact, inTitle, inKeywords, abstractOnly].map((r) => relevanceScore(r, ['ภาวะผู้นำ']));
+    expect(scores).toEqual([16, 13, 4, 0]);
+    expect(relevanceScore({ id: 5, title_th: 'ภาวะ ของ ผู้นำ' }, ['ภาวะ ผู้นำ'])).toBe(6);
+    const sorted = sortRows([abstractOnly, inKeywords, exact, inTitle].map((r) => ({ ...r, score: relevanceScore(r, ['ภาวะผู้นำ']) })), 'relevance');
+    expect(sorted.map((r) => r.id)).toEqual([1, 2, 3, 4]);
+    expect(relevanceTerms('ครู AND (ผู้นำ OR ภาวะ)', [{ text: 'โรงเรียน', operator: 'AND' }, { text: 'เอกชน', operator: 'NOT' }]))
+      .toEqual(['ครู', 'ผู้นำ', 'ภาวะ', 'โรงเรียน']);
+  });
+
   it('validates search requests with safe defaults', () => {
     const req = searchRequestSchema.parse({ query: 'x', page: '3', pageSize: 999, sortBy: 'bogus', filters: { years: ['2567'], yearMin: '' } });
     expect(req.page).toBe(3);
     expect(req.pageSize).toBe(10);
-    expect(req.sortBy).toBe('newest');
+    expect(req.sortBy).toBe('relevance');
     expect(req.filters.years).toEqual(['2567']);
     expect(req.filters.yearMin).toBeNull();
     expect(req.filters.majors).toEqual([]);

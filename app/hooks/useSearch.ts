@@ -1,10 +1,13 @@
 // hooks/useSearch.ts
 // สถานะการค้นหาฝั่ง client — การกรอง/นับ facet/เรียง/แบ่งหน้าทำที่เซิร์ฟเวอร์ (/api/search)
 // เบราว์เซอร์ได้รับเฉพาะรายการในหน้าที่แสดง + จำนวนของแต่ละตัวกรอง
-import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Thesis, SearchQuery } from "../types/thesis";
 import { MAJOR_MAPPING } from "../constants";
 import { useJsonQuery } from "./useJsonQuery";
+import { relevanceTerms } from "../lib/search-query";
+import { highlightWords } from "../utils/highlight";
+import { buildSearchUrl, parseSearchUrl, writeSearchUrl, type UrlSearchState } from "../utils/searchUrl";
 
 interface FacetValue { val: string; count: number }
 
@@ -48,16 +51,27 @@ const EMPTY_REFINE: SearchQuery[] = [{ text: '', field: 'all', operator: 'AND' }
 
 type StatBumps = Record<string, { view_count: number; download_count: number }>;
 
+const toUrlState = (s: SubmittedSearch): UrlSearchState => ({
+  query: s.query, searchField: s.searchField, mode: s.mode === "Semantic" ? "Semantic" : "Keyword",
+  extraQueries: s.extraQueries, isExactMatch: s.isExactMatch, fetchAll: s.fetchAll,
+});
+
+/** อ่านการค้นหาจาก URL ตอนเปิดหน้า (หน้านี้ render ฝั่ง client เท่านั้น) */
+function readInitialUrl() {
+  return parseSearchUrl(typeof window === "undefined" ? "" : window.location.search);
+}
+
 export function useSearch() {
-  const [searchMode, setSearchMode] = useState("Keyword");
-  const [query, setQuery] = useState("");
-  const [searchField, setSearchField] = useState("all");
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [extraQueries, setExtraQueries] = useState<SearchQuery[]>([]);
+  const [initial] = useState(readInitialUrl);
+  const [searchMode, setSearchMode] = useState<string>(initial.search?.fetchAll ? "Keyword" : initial.search?.mode ?? "Keyword");
+  const [query, setQuery] = useState(initial.search?.query ?? "");
+  const [searchField, setSearchField] = useState(initial.search?.searchField ?? "all");
+  const [showAdvanced, setShowAdvanced] = useState((initial.search?.extraQueries.length ?? 0) > 0);
+  const [extraQueries, setExtraQueries] = useState<SearchQuery[]>(initial.search?.extraQueries ?? []);
   const [refineQueries, setRefineQueriesRaw] = useState<SearchQuery[]>(EMPTY_REFINE);
 
-  const [submitted, setSubmitted] = useState<SubmittedSearch | null>(null);
-  const [sortBy, setSortByRaw] = useState("newest");
+  const [submitted, setSubmitted] = useState<SubmittedSearch | null>(initial.search && { ...initial.search, nonce: 0 });
+  const [sortBy, setSortByRaw] = useState("relevance");
 
   const [showFilters, setShowFilters] = useState(false);
   const [selectedResources, setSelectedResourcesRaw] = useState<string[]>([]);
@@ -71,10 +85,17 @@ export function useSearch() {
   const [yearMin, setYearMinRaw] = useState<number | "">("");
   const [yearMax, setYearMaxRaw] = useState<number | "">("");
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPageRaw] = useState(10);
+  const [currentPage, setCurrentPageRaw] = useState(initial.page);
+  const [itemsPerPage, setItemsPerPageRaw] = useState(initial.search?.fetchAll ? 20 : 10);
   const [dynamicMajors, setDynamicMajors] = useState<{ major: string, count: number }[]>([]);
   const [statBumps, setStatBumps] = useState<{ source: unknown; map: StatBumps }>({ source: null, map: {} });
+
+  /** เปลี่ยนหน้า + บันทึกเลขหน้าใน URL (แทนที่ history เดิม ไม่เพิ่มรายการย้อนกลับ) */
+  const setCurrentPage: Dispatch<SetStateAction<number>> = (value) => {
+    const next = typeof value === "function" ? value(currentPage) : value;
+    setCurrentPageRaw(next);
+    if (submitted) writeSearchUrl(buildSearchUrl(toUrlState(submitted), next), "replace");
+  };
 
   // เปลี่ยนตัวกรอง/การเรียง/จำนวนต่อหน้า → กลับไปหน้า 1
   const resetsPage = <T,>(setter: Dispatch<SetStateAction<T>>): Dispatch<SetStateAction<T>> =>
@@ -98,8 +119,27 @@ export function useSearch() {
     setRefineQueriesRaw(EMPTY_REFINE);
     setSelectedResourcesRaw([]); setSelectedYearsRaw([]); setSelectedAdvisorsRaw([]); setSelectedMajorsRaw([]);
     setSelectedResearchTypesRaw([]); setSelectedSampleRangesRaw([]); setSelectedInstrumentsRaw([]); setSelectedStatisticsRaw([]);
-    setYearMinRaw(""); setYearMaxRaw(""); setCurrentPage(1);
+    setYearMinRaw(""); setYearMaxRaw(""); setCurrentPageRaw(1);
   };
+
+  // กดย้อนกลับ/ไปข้างหน้าในเบราว์เซอร์ → แสดงการค้นหาตาม URL
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parseSearchUrl(window.location.search);
+      const s = parsed.search;
+      setQuery(s?.query ?? ""); setSearchField(s?.searchField ?? "all"); setSearchMode(s?.mode ?? "Keyword");
+      setExtraQueries(s?.extraQueries ?? []); setShowAdvanced((s?.extraQueries.length ?? 0) > 0);
+      setSubmitted(s && { ...s, nonce: Date.now() });
+      setShowFilters(false);
+      setRefineQueriesRaw(EMPTY_REFINE);
+      setSelectedResourcesRaw([]); setSelectedYearsRaw([]); setSelectedAdvisorsRaw([]); setSelectedMajorsRaw([]);
+      setSelectedResearchTypesRaw([]); setSelectedSampleRangesRaw([]); setSelectedInstrumentsRaw([]); setSelectedStatisticsRaw([]);
+      setYearMinRaw(""); setYearMaxRaw("");
+      setCurrentPageRaw(parsed.page);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const activeRefine = refineQueries.filter((q) => q.text.trim() !== "");
   const request = submitted && {
@@ -142,22 +182,27 @@ export function useSearch() {
 
   const handleReset = () => {
     setQuery(""); setSearchField("all"); setSearchMode("Keyword"); setShowAdvanced(false);
-    setExtraQueries([]); setSubmitted(null); setShowFilters(false); setSortByRaw("newest");
+    setExtraQueries([]); setSubmitted(null); setShowFilters(false); setSortByRaw("relevance");
     clearFilters(); loadRealMajors();
+    writeSearchUrl("", "push");
   };
 
   // ดึงข้อมูลล่าสุด 20 รายการ
   const fetchRecentItems = () => {
     handleReset();
     setItemsPerPageRaw(20);
-    setSubmitted({ query: '', searchField: 'all', mode: 'Keyword', extraQueries: [], isExactMatch: false, fetchAll: true, nonce: Date.now() });
+    const next: SubmittedSearch = { query: '', searchField: 'all', mode: 'Keyword', extraQueries: [], isExactMatch: false, fetchAll: true, nonce: Date.now() };
+    setSubmitted(next);
+    writeSearchUrl(buildSearchUrl(toUrlState(next)), "push");
   };
 
   const executeSearch = (searchText: string, field: string, mode: string, extras: SearchQuery[], isExactMatch: boolean = false) => {
     if (!searchText.trim() && extras.length === 0) return;
     setShowFilters(false);
     clearFilters();
-    setSubmitted({ query: searchText, searchField: field, mode, extraQueries: extras, isExactMatch, fetchAll: false, nonce: Date.now() });
+    const next: SubmittedSearch = { query: searchText, searchField: field, mode, extraQueries: extras, isExactMatch, fetchAll: false, nonce: Date.now() };
+    setSubmitted(next);
+    writeSearchUrl(buildSearchUrl(toUrlState(next)), "push");
   };
 
   const facets = data?.facets ?? EMPTY_FACETS;
@@ -192,6 +237,16 @@ export function useSearch() {
     fetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trackStat: true, id, type }), keepalive: true }).catch(console.error);
   }, [data]);
 
+  // คำที่ใช้ไฮไลต์บนการ์ด (เฉพาะโหมด Keyword — Semantic ไม่ได้จับคำตรงตัว)
+  const highlightKey = submitted && !submitted.fetchAll && submitted.mode !== "Semantic"
+    ? JSON.stringify([submitted.query, submitted.extraQueries, activeRefine.map((q) => q.operator === "NOT" ? "" : q.text)])
+    : "";
+  const highlight = useMemo(() => {
+    if (!highlightKey) return [];
+    const [q, extras, refine] = JSON.parse(highlightKey) as [string, SearchQuery[], string[]];
+    return highlightWords([...relevanceTerms(q, extras), ...refine.filter(Boolean)]);
+  }, [highlightKey]);
+
   const hasSearched = submitted !== null;
   // isLoading = ค้นหาใหม่ (แสดง skeleton) | isRefreshing = เปลี่ยนตัวกรอง/หน้า (คงผลเดิมไว้ระหว่างโหลด)
   const isLoading = hasSearched && loading && (data === undefined || dataRefreshKey !== submitted?.nonce);
@@ -206,6 +261,7 @@ export function useSearch() {
     totalResults: data?.total ?? 0,
     /** จำนวนผลลัพธ์ของคำค้น (ก่อนใช้ตัวกรอง) */
     baseTotal: data?.baseTotal ?? 0,
+    highlight,
     paginatedResults, totalPages: data?.totalPages ?? 0, currentPage, setCurrentPage, itemsPerPage, setItemsPerPage,
     showFilters, setShowFilters, availableFilters: facets, globalMinYear, globalMaxYear,
     selectedResources, setSelectedResources, selectedYears, setSelectedYears, selectedAdvisors, setSelectedAdvisors, selectedMajors, setSelectedMajors,

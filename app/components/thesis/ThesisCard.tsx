@@ -2,6 +2,8 @@
 import { User, BookOpen, GraduationCap, Calendar, Eye, Download, ExternalLink, FileText, Sparkles, Bot, Bookmark } from "lucide-react";
 import { Thesis } from "../../types/thesis";
 import type { Dictionary } from "../../constants";
+import { Highlight } from "../ui/Highlight";
+import { containsAny, snippetAround } from "../../utils/highlight";
 
 interface ThesisCardProps {
   item: Thesis; 
@@ -14,18 +16,25 @@ interface ThesisCardProps {
   onTrackStat: (id: string | number, type: 'view' | 'download') => void;
   getPreviewUrl: (url: string) => string;
   getDirectDownloadUrl: (url: string) => string;
+  /** คำค้นที่จะไฮไลต์ (ผ่าน highlightWords แล้ว) */
+  highlight?: readonly string[];
 }
 
 export function ThesisCard({ 
-  item, t, searchMode, onSelect, onAISummarySelect, onChatSelect, onTagClick, onTrackStat, getPreviewUrl, getDirectDownloadUrl 
+  item, t, searchMode, onSelect, onAISummarySelect, onChatSelect, onTagClick, onTrackStat, getPreviewUrl, getDirectDownloadUrl, highlight = []
 }: ThesisCardProps) {
+  // คำค้นไม่อยู่ในชื่อเรื่อง/คำสำคัญ แต่อยู่ในบทคัดย่อ → แสดงข้อความช่วงที่พบ
+  const abstractSnippet = highlight.length > 0 && !containsAny(`${item.title_th} ${item.title_en ?? ""} ${item.keywords ?? ""}`, highlight)
+    ? snippetAround(item.abstract_th, highlight)
+    : null;
+
   
   const renderAuthors = (authorString: string) => {
     if (!authorString) return "-";
     const authors = authorString.split(/\s*,\s*|\s+และ\s+|\s+and\s+/i).map(a => a.trim()).filter(a => a);
     return authors.map((a, idx) => (
       <span key={idx} className="inline-flex items-center">
-        <button onClick={(e) => { e.stopPropagation(); onTagClick("author", a); }} className="hover:text-blue-700 hover:underline transition-colors">{a}</button>
+        <button onClick={(e) => { e.stopPropagation(); onTagClick("author", a); }} className="hover:text-blue-700 hover:underline transition-colors"><Highlight text={a} words={highlight} /></button>
         {idx < authors.length - 1 && <span className="text-slate-400 mx-1">,</span>}
       </span>
     ));
@@ -37,12 +46,17 @@ export function ThesisCard({
       {/* Title Section */}
       <div className="flex flex-col gap-1 mb-4">
         <h3 onClick={() => { onTrackStat(item.id, 'view'); onSelect(item); }} className="font-bold text-blue-700 dark:text-blue-400 leading-snug cursor-pointer hover:underline text-lg md:text-xl">
-          {item.title_th}
+          <Highlight text={item.title_th} words={highlight} />
         </h3>
         {item.title_en && (
           <h4 onClick={() => { onTrackStat(item.id, 'view'); onSelect(item); }} className="font-semibold text-slate-500 dark:text-slate-400 leading-snug cursor-pointer hover:underline text-base md:text-lg italic">
-            {item.title_en}
+            <Highlight text={item.title_en} words={highlight} />
           </h4>
+        )}
+        {abstractSnippet && (
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+            <Highlight text={abstractSnippet} words={highlight} />
+          </p>
         )}
       </div>
 
@@ -97,7 +111,7 @@ export function ThesisCard({
         <div className="flex flex-wrap gap-2 flex-1">
           {item.keywords?.split(/[,，\n]+/).filter((k: string) => k.trim() !== '').map((kw: string, i: number) => (
             <button key={i} onClick={() => onTagClick("keyword", kw.trim())} className="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 transition-colors">
-              #{kw.trim()}
+              #<Highlight text={kw.trim()} words={highlight} />
             </button>
           ))}
         </div>

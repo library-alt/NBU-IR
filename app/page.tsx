@@ -306,8 +306,8 @@ export default function Home() {
               <div className="flex flex-row items-center gap-3">
                 <div className="relative flex items-center bg-slate-50 dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-full px-4 py-2">
                   <ArrowUpDown className="w-4 h-4 text-slate-500 mr-2" />
-                  <select value={searchData.sortBy} onChange={e => searchData.setSortBy(e.target.value)} disabled={searchData.searchMode === "Semantic"} className="bg-transparent outline-none text-sm font-bold cursor-pointer disabled:opacity-50 dark:text-white">
-                    <option value="newest" className="dark:bg-slate-800">{t.sortNewest}</option><option value="oldest" className="dark:bg-slate-800">{t.sortOldest}</option><option value="alphabeticalAsc" className="dark:bg-slate-800">{t.sortAlphaAsc}</option><option value="alphabeticalDesc" className="dark:bg-slate-800">{t.sortAlphaDesc}</option>
+                  <select value={searchData.searchMode === "Semantic" ? "relevance" : searchData.sortBy} onChange={e => searchData.setSortBy(e.target.value)} disabled={searchData.searchMode === "Semantic"} className="bg-transparent outline-none text-sm font-bold cursor-pointer disabled:opacity-50 dark:text-white">
+                    <option value="relevance" className="dark:bg-slate-800">{t.sortRelevance}</option><option value="newest" className="dark:bg-slate-800">{t.sortNewest}</option><option value="oldest" className="dark:bg-slate-800">{t.sortOldest}</option><option value="alphabeticalAsc" className="dark:bg-slate-800">{t.sortAlphaAsc}</option><option value="alphabeticalDesc" className="dark:bg-slate-800">{t.sortAlphaDesc}</option>
                   </select>
                 </div>
                 <button onClick={() => searchData.setShowFilters(!searchData.showFilters)} className={`flex items-center gap-2 px-5 py-2 text-sm font-bold rounded-full border transition-all cursor-pointer ${searchData.showFilters ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}>
@@ -498,6 +498,7 @@ export default function Home() {
               onTrackStat={searchData.trackStat} 
               getPreviewUrl={getPreviewUrl} 
               getDirectDownloadUrl={getDirectDownloadUrl} 
+              highlight={searchData.highlight}
             />
           ))}
 

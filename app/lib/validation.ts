@@ -43,7 +43,7 @@ export const searchRequestSchema = z.object({
   filters: filtersSchema.optional().default({ ...EMPTY_FILTERS, yearMin: null, yearMax: null }),
   /** "ค้นหาในผลลัพธ์" */
   refine: z.array(extraQuerySchema).max(20).optional().default([]),
-  sortBy: z.enum(SORT_OPTIONS).catch('newest').optional().default('newest'),
+  sortBy: z.enum(SORT_OPTIONS).catch('relevance').optional().default('relevance'),
   page: z.coerce.number().int().min(1).max(100000).catch(1).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).catch(10).optional().default(10),
 });

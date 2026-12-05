@@ -15,7 +15,10 @@ const FIELD_COLUMNS: Record<SearchField, string[]> = {
   education_level: ['education_level'],
   keyword: ['keywords'],
   call_number: ['call_number'],
-  all: ['title_th', 'title_en', 'keywords', 'author', 'major', 'advisor_1', 'resource_type', 'call_number'],
+  all: [
+    'title_th', 'title_en', 'keywords', 'author', 'major', 'advisor_1', 'advisor_2', 'advisor_3',
+    'resource_type', 'call_number', 'abstract_th',
+  ],
 };
 
 /** คอลัมน์ที่ใช้กับเงื่อนไข NOT (คงพฤติกรรมเดิม) */
@@ -50,6 +53,13 @@ export function buildCondition(field: string, text: string): string | null {
   const pattern = toIlikePattern(text);
   if (!pattern) return null;
   return columnsForField(field).map((col) => `${col}.ilike.${pattern}`).join(',');
+}
+
+/** คำค้นทั้งหมดที่ใช้ให้คะแนนความเกี่ยวข้อง (ไม่รวมเงื่อนไข NOT) */
+export function relevanceTerms(query: string, extras: readonly { text: string; operator: string }[] = []): string[] {
+  const main = parseBooleanQuery(query).flat();
+  const extra = extras.filter((e) => e.operator !== 'NOT' && e.text.trim()).map((e) => e.text.trim());
+  return [...main, ...extra].map((t) => t.replace(/[,()"'\\]/g, ' ').trim()).filter(Boolean);
 }
 
 /**

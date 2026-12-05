@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type R = Record<string, unknown>;
-const calls: { selects: string[]; inIds: unknown[][]; rpcSelect: string[]; embeds: string[] } = { selects: [], inIds: [], rpcSelect: [], embeds: [] };
+const calls: { selects: string[]; inIds: unknown[][]; rpcs: { name: string; args: R }[]; embeds: string[] } = { selects: [], inIds: [], rpcs: [], embeds: [] };
 let table: R[] = [];
-let rpcSupportsSelect = true;
+let hasNewRpc = true;
 
 function builder(rows: () => R[], select: string) {
   calls.selects.push(select);
@@ -25,15 +25,15 @@ function builder(rows: () => R[], select: string) {
 vi.mock('../app/lib/supabase', () => ({
   getPublicSupabase: () => ({
     from: () => ({ select: (s: string) => builder(() => table, s) }),
-    rpc: () => {
-      const data = table.slice(0, 30).map((r, i) => ({ ...r, embedding: [1, 2, 3], similarity: 1 - i / 100 }));
-      const p = Promise.resolve({ data, error: null });
-      return Object.assign(p, {
-        select: (s: string) => {
-          calls.rpcSelect.push(s);
-          return Promise.resolve(rpcSupportsSelect ? { data, error: null } : { data: null, error: { code: 'PGRST100' } });
-        },
-      });
+    rpc: (name: string, args: R) => {
+      calls.rpcs.push({ name, args });
+      const top = table.slice(0, 30);
+      if (name === 'match_thesis_ids') {
+        return Promise.resolve(hasNewRpc
+          ? { data: top.map((r, i) => ({ id: r.id, similarity: 1 - i / 100 })), error: null }
+          : { data: null, error: { code: 'PGRST202' } });
+      }
+      return Promise.resolve({ data: top.map((r, i) => ({ ...r, embedding: [1, 2, 3], similarity: 1 - i / 100 })), error: null });
     },
   }),
 }));
@@ -43,8 +43,8 @@ const { runSearch } = await import('../app/lib/search-service');
 const { searchRequestSchema } = await import('../app/lib/validation');
 
 beforeEach(() => {
-  calls.selects = []; calls.inIds = []; calls.rpcSelect = []; calls.embeds = [];
-  rpcSupportsSelect = true;
+  calls.selects = []; calls.inIds = []; calls.rpcs = []; calls.embeds = [];
+  hasNewRpc = true;
   table = Array.from({ length: 2500 }, (_, i) => ({
     id: i + 1, title_th: `เรื่อง ${i + 1}`, publish_year: String(2560 + (i % 5)), major: i % 2 ? 'การจัดการ' : 'การศึกษา',
     abstract_th: 'ยาว'.repeat(100),
@@ -74,20 +74,33 @@ describe('runSearch (server-side pagination)', () => {
     expect(calls.selects[0]).toContain('abstract_th');
   });
 
-  it('semantic: ranks by similarity, caches the query embedding, strips embeddings on fallback', async () => {
+  it('semantic: ranks by similarity, caches the query embedding, loads facet columns by id', async () => {
     const req = searchRequestSchema.parse({ query: 'ผู้นำ', mode: 'Semantic', pageSize: 5, sortBy: 'oldest' });
     const a = await runSearch(req);
     const b = await runSearch({ ...req, page: 2 });
     expect(calls.embeds).toEqual(['ผู้นำ']);
+    expect(calls.rpcs[0]).toMatchObject({ name: 'match_thesis_ids', args: { match_threshold: 0.25, match_count: 200 } });
     expect(a.results.map((r) => r.id)).toEqual([1, 2, 3, 4, 5]);
     expect(b.results.map((r) => r.id)).toEqual([6, 7, 8, 9, 10]);
     expect(a.results[0].similarity).toBe(1);
-    expect(calls.rpcSelect[0]).toContain('similarity');
+    expect(a.facets.majors.length).toBeGreaterThan(0);
+    expect(calls.selects[0]).not.toContain('abstract_th');
+  });
 
-    rpcSupportsSelect = false;
-    const c = await runSearch({ ...req, query: 'อื่น' });
-    expect(c.total).toBe(30);
-    expect(c.results[0]).not.toHaveProperty('embedding');
+  it('semantic: falls back to match_theses before migration 6', async () => {
+    hasNewRpc = false;
+    const res = await runSearch(searchRequestSchema.parse({ query: 'อื่น', mode: 'Semantic' }));
+    expect(calls.rpcs.map((r) => r.name)).toEqual(['match_thesis_ids', 'match_theses']);
+    expect(res.total).toBe(30);
+    expect(res.results[0]).not.toHaveProperty('embedding');
+  });
+
+  it('keyword: ranks by relevance by default', async () => {
+    table[100].title_th = 'ภาวะผู้นำ';
+    table[200].keywords = 'ภาวะผู้นำ';
+    const res = await runSearch(searchRequestSchema.parse({ query: 'ภาวะผู้นำ', pageSize: 3 }));
+    expect(res.results.map((r) => r.id)).toEqual([101, 201, 2500]);
+    expect(calls.selects[0]).toContain('keywords');
   });
 
   it('recent items and empty-query validation', async () => {
