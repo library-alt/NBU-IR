@@ -1,5 +1,5 @@
 // constants/index.ts
-export const DICT: Record<string, any> = {
+export const DICT = {
   th: {
     recentItems: "ข้อมูลเข้าใหม่ (20 เล่มล่าสุด)",
     searchPlaceholder: "พิมพ์คำค้นหา...",
@@ -14,6 +14,7 @@ export const DICT: Record<string, any> = {
     searchInResults: "ค้นหาในผลลัพธ์...",
     filterBtn: "ตัวกรองข้อมูล",
     closeFilter: "ซ่อนตัวกรอง",
+    sortRelevance: "ตรงที่สุด",
     sortNewest: "ปีใหม่ - เก่า",
     sortOldest: "ปีเก่า - ใหม่",
     sortAlphaAsc: "ตามตัวอักษร ก-ฮ",
@@ -84,6 +85,7 @@ export const DICT: Record<string, any> = {
     searchInResults: "Search within...",
     filterBtn: "Filters",
     closeFilter: "Close Filters",
+    sortRelevance: "Best match",
     sortNewest: "Newest - Oldest",
     sortOldest: "Oldest - Newest",
     sortAlphaAsc: "A - Z",
@@ -154,6 +156,7 @@ export const DICT: Record<string, any> = {
     searchInResults: "在结果中搜索...",
     filterBtn: "筛选器",
     closeFilter: "关闭筛选器",
+    sortRelevance: "最相关",
     sortNewest: "最新 - 最旧",
     sortOldest: "最旧 - 最新",
     sortAlphaAsc: "A - Z",
@@ -233,7 +236,10 @@ export const MAJOR_MAPPING: Record<string, { en: string, order: number }> = {
   "บทความวิจัยการประชุมวิชาการระดับชาติมหาวิทยาลัยนอร์ทกรุงเทพ": { en: "NBU National Conference Research Article", order: 17 }
 };
 
-export const getSearchFields = (t: any) => [
+/** ข้อความในหน้าเว็บของแต่ละภาษา */
+export type Dictionary = (typeof DICT)['th'];
+
+export const getSearchFields = (t: Dictionary) => [
   { value: "all", label: t.fields.all },
   { value: "title", label: t.fields.title },
   { value: "author", label: t.fields.author },

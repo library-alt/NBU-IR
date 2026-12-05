@@ -1,7 +1,7 @@
 // app/page.tsx
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { useTheme } from "next-themes";
 import { 
@@ -14,6 +14,7 @@ import {
 import { Lang, Thesis } from "./types/thesis";
 import { DICT, getSearchFields, MAJOR_MAPPING } from "./constants";
 import { useSearch } from "./hooks/useSearch";
+import { toDriveDirectDownload, toDrivePreview } from "./utils/drive";
 
 // Components
 import { ThesisCard } from "./components/thesis/ThesisCard";
@@ -22,13 +23,16 @@ import { StatsModal } from "./components/thesis/StatsModal";
 import { AISummaryModal } from "./components/thesis/AISummaryModal";
 import { ThesisChatModal } from "./components/thesis/ThesisChatModal";
 
+const subscribeNoop = () => () => {};
+
 export default function Home() {
   const [lang, setLang] = useState<Lang>('th');
   const t = DICT[lang];
   const SEARCH_FIELDS = getSearchFields(t);
 
   const { theme, setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  // true เฉพาะฝั่งเบราว์เซอร์ (ป้องกัน hydration mismatch ของธีม) โดยไม่ต้อง setState ใน effect
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const [showLangMenu, setShowLangMenu] = useState(false);
   const langMenuRef = useRef<HTMLDivElement>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -43,10 +47,9 @@ export default function Home() {
   
   const [showMajorsList, setShowMajorsList] = useState(false);
 
-  const searchData = useSearch(lang);
+  const searchData = useSearch();
 
   useEffect(() => { 
-    setMounted(true); 
     searchData.loadRealMajors();
 
     const params = new URLSearchParams(window.location.search);
@@ -61,15 +64,8 @@ export default function Home() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const getDirectDownloadUrl = (url: string) => {
-    if (!url) return "";
-    const matchOpen = url.match(/\/open\?id=([a-zA-Z0-9-_]+)/);
-    if (matchOpen && matchOpen[1]) return `https://drive.google.com/uc?export=download&id=${matchOpen[1]}`;
-    const matchFile = url.match(/\/file\/d\/([a-zA-Z0-9-_]+)\//);
-    if (matchFile && matchFile[1]) return `https://drive.google.com/uc?export=download&id=${matchFile[1]}`;
-    return url;
-  };
-  const getPreviewUrl = (url: string) => url ? url.replace(/\/view(\?usp=sharing)?$/, '/preview') : "";
+  const getDirectDownloadUrl = toDriveDirectDownload;
+  const getPreviewUrl = toDrivePreview;
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -287,12 +283,18 @@ export default function Home() {
 
         <div id="results-section" className="w-full pt-2"></div>
 
+        {searchData.searchError && (
+          <div role="alert" className="w-full mb-6 px-5 py-4 rounded-2xl border border-red-200 bg-red-50 text-red-700 text-sm font-semibold dark:bg-red-950/30 dark:border-red-900 dark:text-red-300">
+            {searchData.searchError}
+          </div>
+        )}
+
         {/* Results Header & Tools */}
-        {searchData.hasSearched && !searchData.isLoading && searchData.allResults.length > 0 && (
+        {searchData.hasSearched && !searchData.isLoading && searchData.baseTotal > 0 && (
           <div className="w-full flex flex-col gap-4 mb-6 px-5 py-4 bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-gray-200 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-4">
-                <p className="font-semibold text-slate-500 whitespace-nowrap">{t.found} <span className="text-blue-600 font-bold text-xl">{searchData.filteredAndSortedResults.length}</span> {t.items}</p>
+                <p className="font-semibold text-slate-500 whitespace-nowrap">{t.found} <span className="text-blue-600 font-bold text-xl">{searchData.totalResults}</span>{searchData.isRefreshing && <Loader2 className="inline w-4 h-4 ml-2 animate-spin text-blue-500" />} {t.items}</p>
                 <div className="hidden sm:flex items-center gap-2 pl-4 border-l h-6 shrink-0 border-slate-200 dark:border-slate-700">
                   <span className="text-sm text-slate-500">{t.showPerPage}</span>
                   <select value={searchData.itemsPerPage} onChange={e => searchData.setItemsPerPage(Number(e.target.value))} className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 outline-none font-bold text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
@@ -304,8 +306,8 @@ export default function Home() {
               <div className="flex flex-row items-center gap-3">
                 <div className="relative flex items-center bg-slate-50 dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-full px-4 py-2">
                   <ArrowUpDown className="w-4 h-4 text-slate-500 mr-2" />
-                  <select value={searchData.sortBy} onChange={e => searchData.setSortBy(e.target.value)} disabled={searchData.searchMode === "Semantic"} className="bg-transparent outline-none text-sm font-bold cursor-pointer disabled:opacity-50 dark:text-white">
-                    <option value="newest" className="dark:bg-slate-800">{t.sortNewest}</option><option value="oldest" className="dark:bg-slate-800">{t.sortOldest}</option><option value="alphabeticalAsc" className="dark:bg-slate-800">{t.sortAlphaAsc}</option><option value="alphabeticalDesc" className="dark:bg-slate-800">{t.sortAlphaDesc}</option>
+                  <select value={searchData.searchMode === "Semantic" ? "relevance" : searchData.sortBy} onChange={e => searchData.setSortBy(e.target.value)} disabled={searchData.searchMode === "Semantic"} className="bg-transparent outline-none text-sm font-bold cursor-pointer disabled:opacity-50 dark:text-white">
+                    <option value="relevance" className="dark:bg-slate-800">{t.sortRelevance}</option><option value="newest" className="dark:bg-slate-800">{t.sortNewest}</option><option value="oldest" className="dark:bg-slate-800">{t.sortOldest}</option><option value="alphabeticalAsc" className="dark:bg-slate-800">{t.sortAlphaAsc}</option><option value="alphabeticalDesc" className="dark:bg-slate-800">{t.sortAlphaDesc}</option>
                   </select>
                 </div>
                 <button onClick={() => searchData.setShowFilters(!searchData.showFilters)} className={`flex items-center gap-2 px-5 py-2 text-sm font-bold rounded-full border transition-all cursor-pointer ${searchData.showFilters ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}>
@@ -331,7 +333,7 @@ export default function Home() {
         )}
 
         {/* Filter Panel */}
-        <div className={`w-full overflow-hidden transition-all duration-300 ${searchData.showFilters && searchData.allResults.length > 0 ? "max-h-[1600px] opacity-100 mb-6" : "max-h-0 opacity-0 mb-0"}`}>
+        <div className={`w-full overflow-hidden transition-all duration-300 ${searchData.showFilters && searchData.baseTotal > 0 ? "max-h-[1600px] opacity-100 mb-6" : "max-h-0 opacity-0 mb-0"}`}>
           <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-gray-200 dark:border-slate-800 shadow-xl space-y-6">
              
              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pb-6 border-b border-slate-100 dark:border-slate-800">
@@ -463,7 +465,7 @@ export default function Home() {
         </div>
 
         {/* Results List */}
-        <div className="w-full z-10 space-y-4 pb-20">
+        <div aria-busy={searchData.isLoading || searchData.isRefreshing} className={`w-full z-10 space-y-4 pb-20 transition-opacity ${searchData.isRefreshing ? "opacity-50 pointer-events-none" : ""}`}>
           
           {searchData.isLoading && (
             <div className="space-y-4 mt-4">
@@ -481,7 +483,7 @@ export default function Home() {
             </div>
           )}
 
-          {!searchData.isLoading && searchData.hasSearched && searchData.filteredAndSortedResults.length === 0 && <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 font-bold text-lg dark:text-white">{t.noResults}</div>}
+          {!searchData.isLoading && searchData.hasSearched && searchData.totalResults === 0 && <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 font-bold text-lg dark:text-white">{t.noResults}</div>}
           
           {!searchData.isLoading && searchData.paginatedResults.map((item, i) => (
             <ThesisCard 
@@ -496,6 +498,7 @@ export default function Home() {
               onTrackStat={searchData.trackStat} 
               getPreviewUrl={getPreviewUrl} 
               getDirectDownloadUrl={getDirectDownloadUrl} 
+              highlight={searchData.highlight}
             />
           ))}
 

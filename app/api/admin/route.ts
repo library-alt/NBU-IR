@@ -1,164 +1,183 @@
 // app/api/admin/route.ts
+// GET: ตารางข้อมูล (ค้นหา/กรอง/แบ่งหน้า) | POST: สถิติการนำเข้า | PUT: แก้ไข | DELETE: ลบ
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { loadAuthorityResolver } from '../../lib/authority/server';
+import { isMissingFunction } from '../../lib/db-errors';
+import { AppError, handleRouteError, readJson } from '../../lib/errors';
+import { embedText } from '../../lib/openai';
+import { toIlikePattern } from '../../lib/search-query';
+import { getAdminSupabase } from '../../lib/supabase';
+import { EMBEDDING_SOURCE_FIELDS, PUBLIC_THESIS_COLUMNS, buildThesisEmbeddingText } from '../../lib/thesis';
+import { idSchema, statsRangeSchema, thesisUpdateSchema } from '../../lib/validation';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+const PAGE_SIZE = 20;
+const UNSPECIFIED = 'ไม่ได้ระบุ';
+const ADMIN_LIST_SELECT = [...PUBLIC_THESIS_COLUMNS, 'pid', 'doi', 'created_at'].join(', ');
 
-// 1. GET: ค้นหาและดึงตารางข้อมูล
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search') || '';
     const resourceType = searchParams.get('resource_type') || '';
     const major = searchParams.get('major') || '';
-    const publishYear = searchParams.get('publish_year') || ''; // ⭐️ เพิ่มรับค่าปีที่พิมพ์
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = 20;
-    const offset = (page - 1) * limit;
+    const publishYear = (searchParams.get('publish_year') || '').trim();
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const offset = (page - 1) * PAGE_SIZE;
 
-    let query = supabase.from('theses').select('*', { count: 'exact' });
-
-    // ค้นหาตามคำค้น (ชื่อเรื่อง, ผู้แต่ง)
-    if (search.trim()) {
-      query = query.or(`title_th.ilike.%${search}%,title_en.ilike.%${search}%,author.ilike.%${search}%`);
-    }
-
-    // กรองประเภททรัพยากร
-    if (resourceType) {
-      if (resourceType === 'ไม่ได้ระบุ') {
-        query = query.or('resource_type.is.null,resource_type.eq.,resource_type.eq.ไม่ได้ระบุ');
-      } else {
-        query = query.eq('resource_type', resourceType);
+    const build = (select: string, searchPid: boolean) => {
+      let query = getAdminSupabase().from('theses').select(select, { count: 'exact' });
+      const pattern = toIlikePattern(search);
+      if (pattern) {
+        const cols = ['title_th', 'title_en', 'author', ...(searchPid ? ['pid'] : [])];
+        query = query.or(cols.map((c) => `${c}.ilike.${pattern}`).join(','));
       }
-    }
-
-    // กรองสาขาวิชา
-    if (major) {
-      if (major === 'ไม่ได้ระบุ') {
-        query = query.or('major.is.null,major.eq.,major.eq.ไม่ได้ระบุ');
-      } else {
-        query = query.eq('major', major);
+      if (resourceType) {
+        query = resourceType === UNSPECIFIED
+          ? query.or(`resource_type.is.null,resource_type.eq.,resource_type.eq.${UNSPECIFIED}`)
+          : query.eq('resource_type', resourceType);
       }
-    }
+      if (major) {
+        query = major === UNSPECIFIED ? query.or(`major.is.null,major.eq.,major.eq.${UNSPECIFIED}`) : query.eq('major', major);
+      }
+      const yearPattern = toIlikePattern(publishYear);
+      if (yearPattern) query = query.ilike('publish_year', yearPattern);
+      return query.order('id', { ascending: false }).range(offset, offset + PAGE_SIZE - 1);
+    };
 
-    // ⭐️ กรองตามปีที่พิมพ์ (publish_year) ค้นหาแบบยืดหยุ่น
-    if (publishYear.trim()) {
-      query = query.ilike('publish_year', `%${publishYear.trim()}%`);
-    }
-
-    query = query.order('id', { ascending: false }).range(offset, offset + limit - 1);
-
-    const { data, count, error } = await query;
-    if (error) throw error;
-
-    return NextResponse.json({ data: data || [], total: count || 0 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    let res = await build(ADMIN_LIST_SELECT, true);
+    // ยังไม่ได้รัน migration PID (ไม่มีคอลัมน์ pid): ถอยไปใช้คอลัมน์ชุดเดิม
+    if (res.error?.code === '42703') res = await build(PUBLIC_THESIS_COLUMNS.join(', '), false);
+    if (res.error) throw res.error;
+    return NextResponse.json({ data: res.data || [], total: res.count || 0 });
+  } catch (err) {
+    return handleRouteError(err, 'admin/list');
   }
 }
 
-// 2. POST: คำนวณสถิติ
+type Tally = { name: string; count: number }[];
+
+/** ช่วงเวลา (ปี พ.ศ./ค.ศ. และเดือน) → ISO timestamp; ไม่ระบุปี = ทั้งหมด */
+function statsRange(startYear?: number, endYear?: number, startMonth?: number, endMonth?: number) {
+  if (!startYear || !endYear) return { start: null, end: null };
+  const toCE = (y: number) => (y > 2400 ? y - 543 : y);
+  return {
+    start: new Date(Date.UTC(toCE(startYear), (startMonth || 1) - 1, 1)).toISOString(),
+    end: new Date(Date.UTC(toCE(endYear), endMonth || 12, 0, 23, 59, 59, 999)).toISOString(),
+  };
+}
+
+/** นับด้วย GROUP BY ในฐานข้อมูล (RPC thesis_import_stats) */
+async function statsViaRpc(start: string | null, end: string | null) {
+  const { data, error } = await getAdminSupabase().rpc('thesis_import_stats', { p_start: start, p_end: end });
+  if (error) return { error };
+  const rows = (data || []) as { dimension: string; name: string; n: number | string }[];
+  const pick = (dim: string): Tally =>
+    rows.filter((r) => r.dimension === dim).map((r) => ({ name: r.name, count: Number(r.n) })).sort((a, b) => b.count - a.count);
+  const total = Number(rows.find((r) => r.dimension === 'total')?.n ?? 0);
+  return { result: { total, resources: pick('resource_type'), majors: pick('major') } };
+}
+
+/** วิธีสำรองก่อนรัน migration 20261205000004: ดึงทีละ 1,000 แถวแล้วนับในเซิร์ฟเวอร์ (ไม่จำกัดจำนวนแถว) */
+async function statsViaScan(start: string | null, end: string | null) {
+  const rows: { resource_type: string | null; major: string | null }[] = [];
+  const pageSize = 1000;
+  for (let page = 0; ; page++) {
+    let query = getAdminSupabase()
+      .from('theses')
+      .select('resource_type, major')
+      .order('id', { ascending: true })
+      .range(page * pageSize, (page + 1) * pageSize - 1);
+    if (start && end) query = query.gte('created_at', start).lte('created_at', end);
+    const { data, error } = await query;
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+  }
+  const tally = (key: 'resource_type' | 'major'): Tally => {
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      const name = row[key]?.trim() || UNSPECIFIED;
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    return Array.from(counts, ([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+  };
+  return { total: rows.length, resources: tally('resource_type'), majors: tally('major') };
+}
+
+/** สถิติการนำเข้าตามช่วงเวลา */
 export async function POST(req: Request) {
   try {
-    const { startYear, endYear, startMonth, endMonth } = await req.json();
-
-    const startCE = startYear > 2400 ? startYear - 543 : startYear;
-    const endCE = endYear > 2400 ? endYear - 543 : endYear;
-
-    const startIso = new Date(Date.UTC(startCE, (startMonth || 1) - 1, 1, 0, 0, 0)).toISOString();
-    const endIso = new Date(Date.UTC(endCE, (endMonth || 12), 0, 23, 59, 59, 999)).toISOString();
-
-    let allData: any[] = [];
-    let page = 0;
-    const pageSize = 1000;
-
-    while (true) {
-      let query = supabase
-        .from('theses')
-        .select('resource_type, major, created_at')
-        .range(page * pageSize, (page + 1) * pageSize - 1);
-
-      if (startYear && endYear) {
-        query = query.gte('created_at', startIso).lte('created_at', endIso);
-      }
-
-      const { data, error } = await query;
-      
-      if (error) {
-        const fallback = await supabase
-          .from('theses')
-          .select('resource_type, major')
-          .range(page * pageSize, (page + 1) * pageSize - 1);
-        
-        if (fallback.data && fallback.data.length > 0) {
-          allData.push(...fallback.data);
-          if (fallback.data.length < pageSize) break;
-        } else {
-          break;
-        }
-      } else {
-        if (!data || data.length === 0) break;
-        allData.push(...data);
-        if (data.length < pageSize) break;
-      }
-
-      page++;
-      if (page > 30) break;
-    }
-
-    const resourcesMap: Record<string, number> = {};
-    const majorsMap: Record<string, number> = {};
-
-    allData.forEach((row) => {
-      const resType = (row.resource_type && row.resource_type.trim()) ? row.resource_type.trim() : 'ไม่ได้ระบุ';
-      resourcesMap[resType] = (resourcesMap[resType] || 0) + 1;
-
-      const maj = (row.major && row.major.trim()) ? row.major.trim() : 'ไม่ได้ระบุ';
-      majorsMap[maj] = (majorsMap[maj] || 0) + 1;
-    });
-
-    const resources = Object.entries(resourcesMap)
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count);
-
-    const majors = Object.entries(majorsMap)
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count);
-
-    return NextResponse.json({
-      total: allData.length,
-      resources,
-      majors
-    });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    const { startYear, endYear, startMonth, endMonth } = statsRangeSchema.parse(await readJson(req));
+    const { start, end } = statsRange(startYear, endYear, startMonth, endMonth);
+    const viaRpc = await statsViaRpc(start, end);
+    if (viaRpc.result) return NextResponse.json(viaRpc.result);
+    if (!isMissingFunction(viaRpc.error)) throw viaRpc.error;
+    console.warn('[admin/stats] ไม่พบ RPC thesis_import_stats — กรุณารัน migration 20261205000004');
+    return NextResponse.json(await statsViaScan(start, end));
+  } catch (err) {
+    return handleRouteError(err, 'admin/stats');
   }
 }
 
-// 3. PUT & DELETE
+/** แก้ไขข้อมูล: รับเฉพาะฟิลด์ที่อนุญาต ปรับค่าตาม Authority Control และสร้าง embedding ใหม่เมื่อเนื้อหาเปลี่ยน */
 export async function PUT(req: Request) {
   try {
-    const body = await req.json();
-    const { id, ...updateData } = body;
-    const { error } = await supabase.from('theses').update(updateData).eq('id', id);
-    if (error) throw error;
-    return NextResponse.json({ success: true });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    const { id, ...fields } = thesisUpdateSchema.parse(await readJson(req));
+    const update: Record<string, unknown> = Object.fromEntries(
+      Object.entries(fields).filter(([, v]) => v !== undefined),
+    );
+    if (Object.keys(update).length === 0) throw new AppError(400, 'ไม่มีข้อมูลที่ต้องแก้ไข');
+
+    const resolve = await loadAuthorityResolver();
+    for (const key of ['major', 'resource_type', 'education_level'] as const) {
+      if (key in update) update[key] = resolve(key, update[key] as string | null);
+    }
+    for (const key of ['advisor_1', 'advisor_2', 'advisor_3'] as const) {
+      if (key in update) update[key] = resolve('advisor', update[key] as string | null);
+    }
+    if ('doi' in update) update.doi = (update.doi as string | null)?.trim() || null;
+
+    const supabase = getAdminSupabase();
+    const touchesEmbedding = EMBEDDING_SOURCE_FIELDS.some((f) => f in update);
+    if (touchesEmbedding) {
+      const { data: current, error } = await supabase
+        .from('theses')
+        .select(EMBEDDING_SOURCE_FIELDS.join(', '))
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!current) throw new AppError(404, 'ไม่พบรายการที่ต้องการแก้ไข');
+      const before = current as unknown as Record<string, string | null>;
+      const after = { ...before, ...update } as Record<string, string | null>;
+      if (buildThesisEmbeddingText(before) !== buildThesisEmbeddingText(after)) {
+        try {
+          update.embedding = await embedText(buildThesisEmbeddingText(after));
+        } catch (embedError) {
+          // ไม่ให้การแก้ไขข้อมูลล้มเหลวเพราะสร้าง embedding ไม่ได้
+          console.warn('[admin/update] สร้าง embedding ใหม่ไม่สำเร็จ:', embedError);
+        }
+      }
+    }
+
+    const { error } = await supabase.from('theses').update(update).eq('id', id);
+    if (error) {
+      if (error.code === '23505') throw new AppError(409, 'ข้อมูลซ้ำกับรายการอื่น (เช่น DOI หรือชื่อเรื่อง)');
+      throw error;
+    }
+    return NextResponse.json({ success: true, reembedded: 'embedding' in update });
+  } catch (err) {
+    return handleRouteError(err, 'admin/update');
   }
 }
 
 export async function DELETE(req: Request) {
   try {
-    const { searchParams } = new URL(req.url);
-    const id = searchParams.get('id');
-    const { error } = await supabase.from('theses').delete().eq('id', id);
+    const id = idSchema.parse(new URL(req.url).searchParams.get('id'));
+    const { error } = await getAdminSupabase().from('theses').delete().eq('id', id);
     if (error) throw error;
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    return handleRouteError(err, 'admin/delete');
   }
 }

@@ -3,30 +3,50 @@
 
 import { useState } from "react";
 import { TextSelect, ArrowRight, Save, Loader2, CheckCircle2, HardDrive, Link as LinkIcon, Plus, Minus, Bookmark, Users, UserCheck, Sparkles } from "lucide-react";
-import { Thesis } from "../../types/thesis";
-import { cleanAndRepairThaiText } from "../../utils/pdfChunker";
+import type { DuplicateCandidate, Thesis } from "../../types/thesis";
+import { EDUCATION_LEVELS, MAJOR_OPTIONS, RESOURCE_TYPES } from "../../constants/catalog";
+import { useToast } from "../../components/ui/Toaster";
+import { stripPersonTitles } from "../../lib/authority/normalize";
+import { toDriveDirectDownload } from "../../utils/drive";
+import { HttpError, errorMessage, fetchJson } from "../../utils/http";
+import { extractPdfText } from "../../utils/pdfChunker";
+import { ComboInput } from "../_components/ComboInput";
+import { PossibleDuplicates } from "../_components/PossibleDuplicates";
 
-// ⭐️ ฟังก์ชันตัดตำแหน่งทางวิชาการและคำนำหน้าของอาจารย์ที่ปรึกษา
-function cleanAdvisorTitle(name: string): string {
-  if (!name) return "";
-  return name
-    .replace(/^(ผู้ช่วยศาสตราจารย์|รองศาสตราจารย์|ศาสตราจารย์|อาจารย์)\s*(ดร\.)?\s*/g, '')
-    .replace(/^(ผศ\.|รศ\.|ศ\.|อ\.)\s*(ดร\.)?\s*/g, '')
-    .replace(/^ดร\.\s*/g, '')
-    .replace(/^(นาย|นาง|นางสาว|น\.ส\.)\s*/g, '')
-    .trim();
+interface ExtractedPdf {
+  title_th?: string;
+  title_en?: string;
+  author?: string;
+  co_authors?: string[];
+  advisors?: string[];
+  publish_year?: string;
+  education_level?: string;
+  major?: string;
+  resource_type?: string;
+  keywords?: string;
+  abstract_th?: string;
+  abstract_en?: string;
 }
 
+interface ImportResponse {
+  success: boolean;
+  status: "success" | "duplicate" | "possible_duplicate";
+  matches?: DuplicateCandidate[];
+}
+
+// ตัดตำแหน่งทางวิชาการและคำนำหน้าชื่อ (ใช้ตัวเดียวกับระบบ Authority Control)
+const cleanAdvisorTitle = stripPersonTitles;
+
+const comboClass = "w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400";
+
 export default function TDCExtractPage() {
+  const toast = useToast();
   const [rawText, setRawText] = useState("");
   const [extractedData, setExtractedData] = useState<Partial<Thesis>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [isPdfExtracting, setIsPdfExtracting] = useState(false);
   const [saveStatus, setSaveStatus] = useState<{status: 'idle'|'success'|'duplicate'|'error', msg: string}>({status: 'idle', msg: ''});
-
-  const [showEduList, setShowEduList] = useState(false);
-  const [showMajorList, setShowMajorList] = useState(false);
-  const [showResourceList, setShowResourceList] = useState(false); 
+  const [possibleDuplicates, setPossibleDuplicates] = useState<DuplicateCandidate[]>([]);
   
   // จัดการผู้แต่งหลัก, ผู้แต่งร่วม และอาจารย์ที่ปรึกษา
   const [authorList, setAuthorList] = useState<string[]>(['']);
@@ -36,15 +56,6 @@ export default function TDCExtractPage() {
   // Checkbox ไม่เผยแพร่บน TDC
   const [isNotPublishedOnTDC, setIsNotPublishedOnTDC] = useState(false);
 
-  const convertToDirectDownload = (url: string) => {
-    if (!url) return "";
-    const matchOpen = url.match(/\/open\?id=([a-zA-Z0-9-_]+)/);
-    if (matchOpen && matchOpen[1]) return `https://drive.google.com/uc?export=download&id=${matchOpen[1]}`;
-    const matchFile = url.match(/\/file\/d\/([a-zA-Z0-9-_]+)\//);
-    if (matchFile && matchFile[1]) return `https://drive.google.com/uc?export=download&id=${matchFile[1]}`;
-    return url; 
-  };
-
   // ⭐️ อัปโหลด PDF เพื่อสกัดข้อมูล 10 หน้าแรกอัตโนมัติ
   const handleExtractFromPDF = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -52,32 +63,10 @@ export default function TDCExtractPage() {
 
     setIsPdfExtracting(true);
     try {
-      const pdfjsLib = await import('pdfjs-dist');
-      pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
-
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      
-      const maxPages = Math.min(10, pdf.numPages);
-      let extractedText = '';
-
-      for (let i = 1; i <= maxPages; i++) {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-        const rawTextPage = textContent.items.map((item: any) => item.str).join(' ') + '\n';
-        extractedText += cleanAndRepairThaiText(rawTextPage);
-      }
-
+      const extractedText = await extractPdfText(file, 10);
       if (!extractedText.trim()) throw new Error("ไม่สามารถอ่านตัวหนังสือจากไฟล์ PDF ได้");
 
-      const res = await fetch('/api/admin/extract-pdf', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: extractedText })
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "เกิดข้อผิดพลาดในการสกัดข้อมูล");
+      const data = await fetchJson<ExtractedPdf>('/api/admin/extract-pdf', { method: 'POST', json: { text: extractedText } });
 
       setExtractedData(prev => ({
         ...prev,
@@ -100,10 +89,9 @@ export default function TDCExtractPage() {
         setAdvisorList(data.advisors.map((adv: string) => cleanAdvisorTitle(adv)));
       }
 
-      alert("🎉 AI สกัดข้อมูลจาก 10 หน้าแรกสำเร็จเรียบร้อย!");
-
-    } catch (err: any) {
-      alert("❌ สกัดข้อมูลล้มเหลว: " + err.message);
+      toast.success("AI สกัดข้อมูลจาก 10 หน้าแรกสำเร็จ กรุณาตรวจสอบก่อนบันทึก");
+    } catch (err) {
+      toast.error("สกัดข้อมูลล้มเหลว: " + errorMessage(err));
     } finally {
       setIsPdfExtracting(false);
       e.target.value = '';
@@ -116,7 +104,7 @@ export default function TDCExtractPage() {
 
     const lines = rawText.split('\n').map(l => l.trim()).filter(l => l !== '');
     
-    let parsed: Partial<Thesis> = { 
+    const parsed: Partial<Thesis> = { 
       keywords: '', 
       abstract_th: '', 
       abstract_en: '', 
@@ -126,18 +114,18 @@ export default function TDCExtractPage() {
       call_number: ''
     };
     
-    let keywordsList: string[] = [];
-    let abstracts: string[] = [];
-    let extractedAdvisors: string[] = [];
-    let extractedCoAuthors: string[] = [];
+    const keywordsList: string[] = [];
+    const abstracts: string[] = [];
+    const extractedAdvisors: string[] = [];
+    const extractedCoAuthors: string[] = [];
     let thesisLevel = '';
     let thesisDescipline = '';
 
     for (let i = 0; i < lines.length; i++) {
-      let line = lines[i];
+      const line = lines[i];
       const parts = line.split('\t').map(p => p.trim()).filter(p => p !== '');
       const tag = parts[0] || '';
-      let val = parts.length > 1 ? parts[parts.length - 1] : '';
+      const val = parts.length > 1 ? parts[parts.length - 1] : '';
       const nextLine = lines[i + 1] || '';
 
       if (tag === 'DC.Title' || tag === 'Title') {
@@ -249,50 +237,51 @@ export default function TDCExtractPage() {
 
     setExtractedData(parsed);
     setSaveStatus({status: 'idle', msg: ''});
+    setPossibleDuplicates([]);
   };
 
-  const handleSaveToDB = async () => {
-    if (!extractedData.title_th) return alert("ไม่พบชื่อเรื่องวิทยานิพนธ์ กรุณาตรวจสอบข้อมูล");
-    
+  const handleSaveToDB = async (force = false) => {
+    if (!extractedData.title_th) {
+      toast.error("ไม่พบชื่อเรื่องวิทยานิพนธ์ กรุณาตรวจสอบข้อมูล");
+      return;
+    }
+
     setIsSaving(true);
     setSaveStatus({status: 'idle', msg: ''});
+    setPossibleDuplicates([]);
 
     const allAuthors = [...authorList, ...coAuthorList].map(a => a.trim()).filter(Boolean).join(', ');
-    const formattedDriveUrl = extractedData.drive_url ? convertToDirectDownload(extractedData.drive_url) : '';
+    const row = {
+      'ชื่อวิทยานิพนธ์': extractedData.title_th,
+      'ชื่อวิทยานิพนธ์ ภาษาอังกฤษ': extractedData.title_en,
+      'ชื่อผู้จัดทำ': allAuthors,
+      'ปีที่พิมพ์': extractedData.publish_year,
+      'ระดับการศึกษา': extractedData.education_level,
+      'สาขาวิชา': extractedData.major,
+      'ประเภททรัพยากร': extractedData.resource_type || 'วิทยานิพนธ์',
+      'บทคัดย่อไทย': extractedData.abstract_th,
+      'บทคัดย่อภาษาอังกฤษ': extractedData.abstract_en,
+      'อาจารย์ที่ปรึกษา 1': advisorList[0] || '',
+      'อาจารย์ที่ปรึกษา 2': advisorList[1] || '',
+      'อาจารย์ที่ปรึกษา 3': advisorList[2] || '',
+      'TDC': isNotPublishedOnTDC ? '' : extractedData.tdc_url,
+      'Google Drive': toDriveDirectDownload(extractedData.drive_url),
+      'คำสืบค้น': extractedData.keywords,
+      'เลขเรียกหนังสือ': extractedData.call_number || '',
+    };
 
     try {
-      const res = await fetch('/api/admin/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          'ชื่อวิทยานิพนธ์': extractedData.title_th,
-          'ชื่อวิทยานิพนธ์ ภาษาอังกฤษ': extractedData.title_en,
-          'ชื่อผู้จัดทำ': allAuthors,
-          'ปีที่พิมพ์': extractedData.publish_year,
-          'ระดับการศึกษา': extractedData.education_level,
-          'สาขาวิชา': extractedData.major,
-          'ประเภททรัพยากร': extractedData.resource_type || 'วิทยานิพนธ์',
-          'บทคัดย่อไทย': extractedData.abstract_th,
-          'บทคัดย่อภาษาอังกฤษ': extractedData.abstract_en,
-          'อาจารย์ที่ปรึกษา 1': advisorList[0] || '',
-          'อาจารย์ที่ปรึกษา 2': advisorList[1] || '',
-          'อาจารย์ที่ปรึกษา 3': advisorList[2] || '',
-          'TDC': isNotPublishedOnTDC ? '' : extractedData.tdc_url,
-          'Google Drive': formattedDriveUrl,
-          'คำสืบค้น': extractedData.keywords,
-          'เลขเรียกหนังสือ': extractedData.call_number || ''
-        })
-      });
-
-      const data = await res.json();
-      if (res.ok && data.success) {
-        if(data.status === 'duplicate') setSaveStatus({status: 'duplicate', msg: 'มีข้อมูลนี้ในระบบแล้ว'});
-        else setSaveStatus({status: 'success', msg: 'บันทึกข้อมูลและสร้าง AI Embedding สำเร็จแล้ว!'});
+      const data = await fetchJson<ImportResponse>('/api/admin/import', { method: 'POST', json: { row, force } });
+      if (data.status === 'duplicate') setSaveStatus({status: 'duplicate', msg: 'มีข้อมูลนี้ในระบบแล้ว (ชื่อเรื่องและประเภทตรงกัน)'});
+      else setSaveStatus({status: 'success', msg: 'บันทึกข้อมูลและสร้าง AI Embedding สำเร็จแล้ว!'});
+    } catch (err) {
+      const body = err instanceof HttpError ? (err.body as ImportResponse | null) : null;
+      if (body?.status === 'possible_duplicate') {
+        setPossibleDuplicates(body.matches || []);
+        setSaveStatus({status: 'duplicate', msg: 'AI พบรายการที่เนื้อหาใกล้เคียงมาก กรุณาตรวจสอบก่อนบันทึก'});
       } else {
-        setSaveStatus({status: 'error', msg: data.error || 'เกิดข้อผิดพลาดในการบันทึก'});
+        setSaveStatus({status: 'error', msg: errorMessage(err)});
       }
-    } catch (err: any) {
-      setSaveStatus({status: 'error', msg: err.message});
     } finally {
       setIsSaving(false);
     }
@@ -424,36 +413,15 @@ export default function TDCExtractPage() {
               </div>
               <div className="relative">
                 <label className="block text-xs font-bold text-slate-400 mb-1">ระดับการศึกษา</label>
-                <input type="text" value={extractedData.education_level || ''} onChange={e => setExtractedData({...extractedData, education_level: e.target.value})} onFocus={() => setShowEduList(true)} onBlur={() => setTimeout(() => setShowEduList(false), 200)} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400" placeholder="เลือก/พิมพ์" />
-                {showEduList && (
-                  <ul className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto">
-                    {["ปริญญาตรี", "ระดับปริญญาโท", "ระดับปริญญาเอก"].map(level => (
-                      <li key={level} onMouseDown={() => setExtractedData({...extractedData, education_level: level})} className="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm text-slate-700 border-b border-slate-50 last:border-0">{level}</li>
-                    ))}
-                  </ul>
-                )}
+                <ComboInput value={extractedData.education_level || ''} onChange={v => setExtractedData({...extractedData, education_level: v})} options={EDUCATION_LEVELS} placeholder="เลือก/พิมพ์" inputClassName={comboClass} />
               </div>
               <div className="relative">
                 <label className="block text-xs font-bold text-slate-400 mb-1">สาขาวิชา</label>
-                <input type="text" value={extractedData.major || ''} onChange={e => setExtractedData({...extractedData, major: e.target.value})} onFocus={() => setShowMajorList(true)} onBlur={() => setTimeout(() => setShowMajorList(false), 200)} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400" placeholder="เลือก/พิมพ์" />
-                {showMajorList && (
-                  <ul className="absolute z-50 w-[280px] mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto">
-                    {["หลักสูตรปรัชญาดุษฎีบัณฑิต สาขาวิชาการจัดการ", "หลักสูตรปรัชญาดุษฎีบัณฑิต สาขาวิชาการบริหารการศึกษา", "หลักสูตรปรัชญาดุษฎีบัณฑิต สาขาวิชาการพัฒนาธุรกิจและทุนมนุษย์", "หลักสูตรปรัชญาดุษฎีบัณฑิต สาขาวิชาภาษาอังกฤษศึกษา", "หลักสูตรบริหารธุรกิจมหาบัณฑิต สาขาวิชาการจัดการ", "หลักสูตรรัฐประศาสนศาสตรมหาบัณฑิต สาขาวิชาการจัดการภาครัฐและเอกชน", "หลักสูตรรัฐศาสตรมหาบัณฑิต สาขาวิชาการจัดการภาครัฐและเอกชน", "หลักสูตรศิลปศาสตรมหาบัณฑิต สาขาวิชาการพัฒนาธุรกิจและทุนมนุษย์", "หลักสูตรศิลปศาสตรมหาบัณฑิต สาขาวิชาภาษาอังกฤษศึกษา", "หลักสูตรศึกษาศาสตรมหาบัณฑิต สาขาวิชาการบริหารการศึกษา", "หลักสูตรศึกษาศาสตรมหาบัณฑิต สาขาวิชาหลักสูตรและการสอน", "ด้านสังคมศาสตร์และสหวิทยาการ", "ด้านศึกษาศาสตร์", "ด้านสหวิทยาการ วิทยาศาสตร์และเทคโนโลยี"].map(m => (
-                      <li key={m} onMouseDown={() => setExtractedData({...extractedData, major: m})} className="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm text-slate-700 border-b border-slate-50 last:border-0 leading-tight">{m}</li>
-                    ))}
-                  </ul>
-                )}
+                <ComboInput value={extractedData.major || ''} onChange={v => setExtractedData({...extractedData, major: v})} options={MAJOR_OPTIONS} placeholder="เลือก/พิมพ์" inputClassName={comboClass} listClassName="w-[280px]" />
               </div>
               <div className="relative">
                 <label className="block text-xs font-bold text-slate-400 mb-1">ประเภททรัพยากร</label>
-                <input type="text" value={extractedData.resource_type || ''} onChange={e => setExtractedData({...extractedData, resource_type: e.target.value})} onFocus={() => setShowResourceList(true)} onBlur={() => setTimeout(() => setShowResourceList(false), 200)} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400" placeholder="เลือก/พิมพ์" />
-                {showResourceList && (
-                  <ul className="absolute right-0 z-50 w-[280px] mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto">
-                    {["วิทยานิพนธ์", "สารนิพนธ์", "รายงานวิจัย", "บทความวิจัยการประชุมวิชาการระดับชาติมหาวิทยาลัยนอร์ทกรุงเทพ"].map(type => (
-                      <li key={type} onMouseDown={() => setExtractedData({...extractedData, resource_type: type})} className="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm text-slate-700 border-b border-slate-50 last:border-0">{type}</li>
-                    ))}
-                  </ul>
-                )}
+                <ComboInput value={extractedData.resource_type || ''} onChange={v => setExtractedData({...extractedData, resource_type: v})} options={RESOURCE_TYPES} placeholder="เลือก/พิมพ์" inputClassName={comboClass} listClassName="right-0 w-[280px]" />
               </div>
             </div>
 
@@ -487,7 +455,15 @@ export default function TDCExtractPage() {
                   {saveStatus.msg}
                </div>
              )}
-             <button onClick={handleSaveToDB} disabled={!extractedData.title_th || isSaving || isPdfExtracting} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-md cursor-pointer">
+             {possibleDuplicates.length > 0 && (
+               <div className="mb-4 space-y-2">
+                 <PossibleDuplicates matches={possibleDuplicates} />
+                 <button onClick={() => handleSaveToDB(true)} disabled={isSaving} className="w-full text-sm font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 py-2.5 rounded-xl disabled:opacity-50">
+                   ตรวจสอบแล้ว ไม่ใช่ข้อมูลซ้ำ — บันทึกต่อ
+                 </button>
+               </div>
+             )}
+             <button onClick={() => handleSaveToDB()} disabled={!extractedData.title_th || isSaving || isPdfExtracting} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-md cursor-pointer">
                 {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />} 
                 {isSaving ? 'กำลังบันทึกลงฐานข้อมูล...' : 'บันทึกลงฐานข้อมูล (Save to Database)'}
               </button>

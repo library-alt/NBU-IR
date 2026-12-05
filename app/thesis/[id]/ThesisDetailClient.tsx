@@ -3,37 +3,33 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { 
-  ArrowLeft, User, BookOpen, GraduationCap, Calendar, Eye, Download, 
-  ExternalLink, FileText, Sparkles, Bot, Quote, Share2, QrCode, CheckCircle2, Copy, 
-  FlaskConical, Users, Wrench, BarChart2 
+import {
+  ArrowLeft, Eye, Download, Sparkles, Bot, Quote, Share2, QrCode, CheckCircle2, Copy,
+  FlaskConical, Users, Wrench, BarChart2, Link2
 } from "lucide-react";
 import { Thesis } from "../../types/thesis";
 import { ThesisChatModal } from "../../components/thesis/ThesisChatModal";
 import { AISummaryModal } from "../../components/thesis/AISummaryModal";
+import { toDriveDirectDownload } from "../../utils/drive";
+import { doiUrl } from "../../lib/pid";
 
 interface Props {
   thesis: Thesis;
+  /** Persistent Identifier เช่น NBU-IR-000123 */
+  pid: string;
+  /** URL ถาวร (/pid/...) ใช้สำหรับแชร์ อ้างอิง และ QR code */
+  persistentLink: string;
 }
 
-export default function ThesisDetailClient({ thesis }: Props) {
+export default function ThesisDetailClient({ thesis, pid, persistentLink }: Props) {
   const [showChat, setShowChat] = useState(false);
   const [showAISummary, setShowAISummary] = useState(false);
   const [showCitation, setShowCitation] = useState(false);
   const [showQRCode, setShowQRCode] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(currentUrl)}`;
-
-  const getDirectDownloadUrl = (url: string) => {
-    if (!url) return "";
-    const matchOpen = url.match(/\/open\?id=([a-zA-Z0-9-_]+)/);
-    if (matchOpen && matchOpen[1]) return `https://drive.google.com/uc?export=download&id=${matchOpen[1]}`;
-    const matchFile = url.match(/\/file\/d\/([a-zA-Z0-9-_]+)\//);
-    if (matchFile && matchFile[1]) return `https://drive.google.com/uc?export=download&id=${matchFile[1]}`;
-    return url;
-  };
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(persistentLink)}`;
+  const doiLink = doiUrl(thesis.doi);
 
   const copyText = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -49,7 +45,7 @@ export default function ThesisDetailClient({ thesis }: Props) {
     
     switch (style) {
       case 'NBU': return `${author}. (${year}). ${title}. ${resourceType}. กรุงเทพฯ: มหาวิทยาลัยนอร์ทกรุงเทพ.`;
-      case 'APA7': return `${author}. (${year}). ${title} [${resourceType}, North Bangkok University]. ${currentUrl}`;
+      case 'APA7': return `${author}. (${year}). ${title} [${resourceType}, North Bangkok University]. ${doiLink || persistentLink}`;
       case 'IEEE': return `[1] ${author}, "${title}," ${resourceType}, North Bangkok University, ${year}.`;
       default: return `${author}. (${year}). ${title}.`;
     }
@@ -101,6 +97,20 @@ export default function ThesisDetailClient({ thesis }: Props) {
             {(thesis.advisor_1 || thesis.advisor_2) && (
               <div className="md:col-span-2"><b className="text-slate-500 dark:text-slate-400">อาจารย์ที่ปรึกษา:</b> <span className="font-bold text-slate-800 dark:text-slate-200 ml-1">{[thesis.advisor_1, thesis.advisor_2, thesis.advisor_3].filter(Boolean).join(", ")}</span></div>
             )}
+            {/* ตัวระบุถาวร (Persistent Identifier) */}
+            <div className="md:col-span-2 flex flex-wrap items-center gap-2 pt-3 mt-1 border-t border-slate-200 dark:border-slate-800">
+              <b className="text-slate-500 dark:text-slate-400 flex items-center gap-1"><Link2 className="w-4 h-4" /> ตัวระบุถาวร:</b>
+              <a href={persistentLink} className="font-mono font-bold text-blue-700 dark:text-blue-400 hover:underline">{pid}</a>
+              <button onClick={() => copyText(persistentLink, 'pid')} className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-blue-600 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1 rounded-lg" title="คัดลอกลิงก์ถาวรสำหรับอ้างอิง">
+                {copiedId === 'pid' ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedId === 'pid' ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์ถาวร'}
+              </button>
+              {doiLink && (
+                <a href={doiLink} target="_blank" rel="noopener noreferrer" className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 px-2 py-1 rounded-lg hover:underline">
+                  DOI: {doiLink.replace('https://doi.org/', '')}
+                </a>
+              )}
+            </div>
           </div>
 
           {/* ⭐️ การ์ดแสดงระเบียบวิธีวิจัย */}
@@ -162,13 +172,13 @@ export default function ThesisDetailClient({ thesis }: Props) {
                 <Quote className="w-4 h-4 text-amber-500" /> อ้างอิง
               </button>
 
-              <button onClick={() => copyText(currentUrl, 'share')} className="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold px-4 py-2.5 rounded-xl hover:bg-slate-50 text-sm shadow-sm transition-all">
+              <button onClick={() => copyText(persistentLink, 'share')} className="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold px-4 py-2.5 rounded-xl hover:bg-slate-50 text-sm shadow-sm transition-all">
                 {copiedId === 'share' ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <Share2 className="w-4 h-4 text-purple-500" />}
                 {copiedId === 'share' ? 'คัดลอกแล้ว!' : 'แชร์ลิงก์'}
               </button>
 
               {thesis.drive_url && (
-                <a href={getDirectDownloadUrl(thesis.drive_url)} className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm text-sm transition-colors">
+                <a href={toDriveDirectDownload(thesis.drive_url)} className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm text-sm transition-colors">
                   <Download className="w-4 h-4" /> ดาวน์โหลดเอกสาร
                 </a>
               )}

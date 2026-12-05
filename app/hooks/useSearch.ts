@@ -1,73 +1,180 @@
 // hooks/useSearch.ts
-import { useState, useMemo } from "react";
+// สถานะการค้นหาฝั่ง client — การกรอง/นับ facet/เรียง/แบ่งหน้าทำที่เซิร์ฟเวอร์ (/api/search)
+// เบราว์เซอร์ได้รับเฉพาะรายการในหน้าที่แสดง + จำนวนของแต่ละตัวกรอง
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Thesis, SearchQuery } from "../types/thesis";
-import { DICT, MAJOR_MAPPING } from "../constants";
+import { MAJOR_MAPPING } from "../constants";
+import { useJsonQuery } from "./useJsonQuery";
+import { relevanceTerms } from "../lib/search-query";
+import { highlightWords } from "../utils/highlight";
+import { buildSearchUrl, parseSearchUrl, writeSearchUrl, type UrlSearchState } from "../utils/searchUrl";
 
-function getSampleBucket(text?: string): string | null {
-  if (!text) return null;
-  const match = text.replace(/,/g, '').match(/\d+/);
-  if (!match) return null;
-  const num = parseInt(match[0], 10);
-  if (isNaN(num) || num <= 0) return null;
+interface FacetValue { val: string; count: number }
 
-  if (num <= 100) return "1 - 100 คน";
-  if (num <= 200) return "101 - 200 คน";
-  if (num <= 300) return "201 - 300 คน";
-  if (num <= 400) return "301 - 400 คน";
-  if (num <= 500) return "401 - 500 คน";
-  if (num <= 1000) return "501 - 1,000 คน";
-  return "มากกว่า 1,000 คน";
+export interface SearchFacets {
+  resources: FacetValue[];
+  years: FacetValue[];
+  advisors: FacetValue[];
+  majors: FacetValue[];
+  researchTypes: FacetValue[];
+  sampleRanges: FacetValue[];
+  instruments: FacetValue[];
+  statistics: FacetValue[];
 }
 
-// ⭐️ แก้ไขสูตรตัดคำ: ห้ามใช้ [...] กับคำว่า และ ให้ใช้ | แทน
-function splitTags(str?: string): string[] {
-  if (!str) return [];
-  const cleanStr = str.replace(/\([^)]*\)/g, ''); // ลบข้อความในวงเล็บ
-  return cleanStr
-    .split(/[,，、]|\s+และ\s+|\s+and\s+/i) // ⭐️ ตัดด้วยลูกน้ำ หรือ คำว่า "และ"
-    .map(s => s.trim())
-    .filter(s => s.length > 1); // กรองเอาเฉพาะคำที่มีตัวอักษรมากกว่า 1 ตัว
+interface SearchResponse {
+  results: Thesis[];
+  total: number;
+  baseTotal: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  facets: SearchFacets;
 }
 
-export function useSearch(lang: 'th' | 'en' | 'ch') {
-  const t = DICT[lang];
+/** เงื่อนไขหลักของการค้นหา (เปลี่ยนเมื่อกดค้นหาใหม่เท่านั้น) */
+interface SubmittedSearch {
+  query: string;
+  searchField: string;
+  mode: string;
+  extraQueries: SearchQuery[];
+  isExactMatch: boolean;
+  fetchAll: boolean;
+  /** บังคับให้ค้นหาใหม่แม้เงื่อนไขเหมือนเดิม */
+  nonce: number;
+}
 
-  const [searchMode, setSearchMode] = useState("Keyword");
-  const [query, setQuery] = useState("");
-  const [searchField, setSearchField] = useState("all");
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [extraQueries, setExtraQueries] = useState<SearchQuery[]>([]);
-  const [refineQueries, setRefineQueries] = useState<SearchQuery[]>([{ text: '', field: 'all', operator: 'AND' }]);
+const EMPTY_FACETS: SearchFacets = {
+  resources: [], years: [], advisors: [], majors: [], researchTypes: [], sampleRanges: [], instruments: [], statistics: [],
+};
+const EMPTY_REFINE: SearchQuery[] = [{ text: '', field: 'all', operator: 'AND' }];
 
-  const [isLoading, setIsLoading] = useState(false);
-  const [hasSearched, setHasSearched] = useState(false);
-  const [allResults, setAllResults] = useState<Thesis[]>([]);
-  const [sortBy, setSortBy] = useState("newest");
+type StatBumps = Record<string, { view_count: number; download_count: number }>;
+
+const toUrlState = (s: SubmittedSearch): UrlSearchState => ({
+  query: s.query, searchField: s.searchField, mode: s.mode === "Semantic" ? "Semantic" : "Keyword",
+  extraQueries: s.extraQueries, isExactMatch: s.isExactMatch, fetchAll: s.fetchAll,
+});
+
+/** อ่านการค้นหาจาก URL ตอนเปิดหน้า (หน้านี้ render ฝั่ง client เท่านั้น) */
+function readInitialUrl() {
+  return parseSearchUrl(typeof window === "undefined" ? "" : window.location.search);
+}
+
+export function useSearch() {
+  const [initial] = useState(readInitialUrl);
+  const [searchMode, setSearchMode] = useState<string>(initial.search?.fetchAll ? "Keyword" : initial.search?.mode ?? "Keyword");
+  const [query, setQuery] = useState(initial.search?.query ?? "");
+  const [searchField, setSearchField] = useState(initial.search?.searchField ?? "all");
+  const [showAdvanced, setShowAdvanced] = useState((initial.search?.extraQueries.length ?? 0) > 0);
+  const [extraQueries, setExtraQueries] = useState<SearchQuery[]>(initial.search?.extraQueries ?? []);
+  const [refineQueries, setRefineQueriesRaw] = useState<SearchQuery[]>(EMPTY_REFINE);
+
+  const [submitted, setSubmitted] = useState<SubmittedSearch | null>(initial.search && { ...initial.search, nonce: 0 });
+  const [sortBy, setSortByRaw] = useState("relevance");
 
   const [showFilters, setShowFilters] = useState(false);
-  const [selectedResources, setSelectedResources] = useState<string[]>([]);
-  const [selectedYears, setSelectedYears] = useState<string[]>([]);
-  const [selectedAdvisors, setSelectedAdvisors] = useState<string[]>([]);
-  const [selectedMajors, setSelectedMajors] = useState<string[]>([]);
-  
-  const [selectedResearchTypes, setSelectedResearchTypes] = useState<string[]>([]);
-  const [selectedSampleRanges, setSelectedSampleRanges] = useState<string[]>([]);
-  const [selectedInstruments, setSelectedInstruments] = useState<string[]>([]);
-  const [selectedStatistics, setSelectedStatistics] = useState<string[]>([]);
-  
-  const [yearMin, setYearMin] = useState<number | "">("");
-  const [yearMax, setYearMax] = useState<number | "">("");
+  const [selectedResources, setSelectedResourcesRaw] = useState<string[]>([]);
+  const [selectedYears, setSelectedYearsRaw] = useState<string[]>([]);
+  const [selectedAdvisors, setSelectedAdvisorsRaw] = useState<string[]>([]);
+  const [selectedMajors, setSelectedMajorsRaw] = useState<string[]>([]);
+  const [selectedResearchTypes, setSelectedResearchTypesRaw] = useState<string[]>([]);
+  const [selectedSampleRanges, setSelectedSampleRangesRaw] = useState<string[]>([]);
+  const [selectedInstruments, setSelectedInstrumentsRaw] = useState<string[]>([]);
+  const [selectedStatistics, setSelectedStatisticsRaw] = useState<string[]>([]);
+  const [yearMin, setYearMinRaw] = useState<number | "">("");
+  const [yearMax, setYearMaxRaw] = useState<number | "">("");
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [currentPage, setCurrentPageRaw] = useState(initial.page);
+  const [itemsPerPage, setItemsPerPageRaw] = useState(initial.search?.fetchAll ? 20 : 10);
   const [dynamicMajors, setDynamicMajors] = useState<{ major: string, count: number }[]>([]);
+  const [statBumps, setStatBumps] = useState<{ source: unknown; map: StatBumps }>({ source: null, map: {} });
+
+  /** เปลี่ยนหน้า + บันทึกเลขหน้าใน URL (แทนที่ history เดิม ไม่เพิ่มรายการย้อนกลับ) */
+  const setCurrentPage: Dispatch<SetStateAction<number>> = (value) => {
+    const next = typeof value === "function" ? value(currentPage) : value;
+    setCurrentPageRaw(next);
+    if (submitted) writeSearchUrl(buildSearchUrl(toUrlState(submitted), next), "replace");
+  };
+
+  // เปลี่ยนตัวกรอง/การเรียง/จำนวนต่อหน้า → กลับไปหน้า 1
+  const resetsPage = <T,>(setter: Dispatch<SetStateAction<T>>): Dispatch<SetStateAction<T>> =>
+    (value) => { setter(value); setCurrentPage(1); };
+
+  const setRefineQueries = resetsPage(setRefineQueriesRaw);
+  const setSortBy = resetsPage(setSortByRaw);
+  const setSelectedResources = resetsPage(setSelectedResourcesRaw);
+  const setSelectedYears = resetsPage(setSelectedYearsRaw);
+  const setSelectedAdvisors = resetsPage(setSelectedAdvisorsRaw);
+  const setSelectedMajors = resetsPage(setSelectedMajorsRaw);
+  const setSelectedResearchTypes = resetsPage(setSelectedResearchTypesRaw);
+  const setSelectedSampleRanges = resetsPage(setSelectedSampleRangesRaw);
+  const setSelectedInstruments = resetsPage(setSelectedInstrumentsRaw);
+  const setSelectedStatistics = resetsPage(setSelectedStatisticsRaw);
+  const setYearMin = resetsPage(setYearMinRaw);
+  const setYearMax = resetsPage(setYearMaxRaw);
+  const setItemsPerPage = resetsPage(setItemsPerPageRaw);
+
+  const clearFilters = () => {
+    setRefineQueriesRaw(EMPTY_REFINE);
+    setSelectedResourcesRaw([]); setSelectedYearsRaw([]); setSelectedAdvisorsRaw([]); setSelectedMajorsRaw([]);
+    setSelectedResearchTypesRaw([]); setSelectedSampleRangesRaw([]); setSelectedInstrumentsRaw([]); setSelectedStatisticsRaw([]);
+    setYearMinRaw(""); setYearMaxRaw(""); setCurrentPageRaw(1);
+  };
+
+  // กดย้อนกลับ/ไปข้างหน้าในเบราว์เซอร์ → แสดงการค้นหาตาม URL
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parseSearchUrl(window.location.search);
+      const s = parsed.search;
+      setQuery(s?.query ?? ""); setSearchField(s?.searchField ?? "all"); setSearchMode(s?.mode ?? "Keyword");
+      setExtraQueries(s?.extraQueries ?? []); setShowAdvanced((s?.extraQueries.length ?? 0) > 0);
+      setSubmitted(s && { ...s, nonce: Date.now() });
+      setShowFilters(false);
+      setRefineQueriesRaw(EMPTY_REFINE);
+      setSelectedResourcesRaw([]); setSelectedYearsRaw([]); setSelectedAdvisorsRaw([]); setSelectedMajorsRaw([]);
+      setSelectedResearchTypesRaw([]); setSelectedSampleRangesRaw([]); setSelectedInstrumentsRaw([]); setSelectedStatisticsRaw([]);
+      setYearMinRaw(""); setYearMaxRaw("");
+      setCurrentPageRaw(parsed.page);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const activeRefine = refineQueries.filter((q) => q.text.trim() !== "");
+  const request = submitted && {
+    query: submitted.query,
+    searchField: submitted.searchField,
+    mode: submitted.mode,
+    extraQueries: submitted.extraQueries,
+    isExactMatch: submitted.isExactMatch,
+    fetchAll: submitted.fetchAll,
+    filters: {
+      resources: selectedResources, years: selectedYears, advisors: selectedAdvisors, majors: selectedMajors,
+      researchTypes: selectedResearchTypes, sampleRanges: selectedSampleRanges,
+      instruments: selectedInstruments, statistics: selectedStatistics,
+      yearMin: yearMin === "" ? null : yearMin, yearMax: yearMax === "" ? null : yearMax,
+    },
+    refine: activeRefine,
+    sortBy,
+    page: currentPage,
+    pageSize: itemsPerPage,
+  };
+
+  const { data, dataRefreshKey, error, loading } = useJsonQuery<SearchResponse>(submitted ? '/api/search' : null, {
+    method: 'POST',
+    json: request ?? undefined,
+    // พิมพ์ "ค้นหาในผลลัพธ์" → รอให้พิมพ์เสร็จก่อนค่อยส่ง
+    debounceMs: activeRefine.length > 0 ? 300 : 0,
+    refreshKey: submitted?.nonce,
+  });
 
   const loadRealMajors = async () => {
     try {
       const res = await fetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ getMajors: true }) });
-      const data = await res.json();
-      if (data.majors) {
-        const sortedMajors = data.majors.sort((a: any, b: any) => (MAJOR_MAPPING[a.major]?.order ?? 999) - (MAJOR_MAPPING[b.major]?.order ?? 999));
+      const json = await res.json();
+      if (json.majors) {
+        const sortedMajors = (json.majors as { major: string; count: number }[]).sort((a, b) => (MAJOR_MAPPING[a.major]?.order ?? 999) - (MAJOR_MAPPING[b.major]?.order ?? 999));
         setDynamicMajors(sortedMajors);
       }
     } catch (e) { console.error("Failed to load real majors:", e); }
@@ -75,194 +182,89 @@ export function useSearch(lang: 'th' | 'en' | 'ch') {
 
   const handleReset = () => {
     setQuery(""); setSearchField("all"); setSearchMode("Keyword"); setShowAdvanced(false);
-    setExtraQueries([]); setAllResults([]); setHasSearched(false);
-    setRefineQueries([{text: '', field: 'all', operator: 'AND'}]);
-    setShowFilters(false); setSelectedResources([]); setSelectedYears([]); setSelectedAdvisors([]); setSelectedMajors([]);
-    setSelectedResearchTypes([]); setSelectedSampleRanges([]); setSelectedInstruments([]); setSelectedStatistics([]);
-    setYearMin(""); setYearMax(""); setCurrentPage(1); loadRealMajors(); 
+    setExtraQueries([]); setSubmitted(null); setShowFilters(false); setSortByRaw("relevance");
+    clearFilters(); loadRealMajors();
+    writeSearchUrl("", "push");
   };
 
-  // ⭐️ ฟังก์ชันใหม่: ดึงข้อมูลล่าสุด 20 รายการ
-  const fetchRecentItems = async () => {
+  // ดึงข้อมูลล่าสุด 20 รายการ
+  const fetchRecentItems = () => {
     handleReset();
-    setIsLoading(true);
-    setHasSearched(true);
-    
-    try {
-      const res = await fetch('/api/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fetchAll: true }), // ส่งธง fetchAll ไปบอก API
-      });
-      
-      const data = await res.json();
-      if (data.results) {
-        setAllResults(data.results);
-        setItemsPerPage(20); // โชว์ 20 รายการต่อหน้า
-      }
-    } catch (error: any) {
-      alert("เกิดข้อผิดพลาดในการดึงข้อมูลใหม่");
-    } finally {
-      setIsLoading(false);
-    }
+    setItemsPerPageRaw(20);
+    const next: SubmittedSearch = { query: '', searchField: 'all', mode: 'Keyword', extraQueries: [], isExactMatch: false, fetchAll: true, nonce: Date.now() };
+    setSubmitted(next);
+    writeSearchUrl(buildSearchUrl(toUrlState(next)), "push");
   };
 
-  const executeSearch = async (searchText: string, field: string, mode: string, extras: any[], isExactMatch: boolean = false) => {
+  const executeSearch = (searchText: string, field: string, mode: string, extras: SearchQuery[], isExactMatch: boolean = false) => {
     if (!searchText.trim() && extras.length === 0) return;
-    
-    setIsLoading(true);
-    setHasSearched(true);
     setShowFilters(false);
-
-    setRefineQueries([{ text: '', field: 'all', operator: 'AND' }]);
-    setSelectedResources([]); setSelectedYears([]); setSelectedAdvisors([]); setSelectedMajors([]);
-    setSelectedResearchTypes([]); setSelectedSampleRanges([]); setSelectedInstruments([]); setSelectedStatistics([]);
-    setYearMin(""); setYearMax(""); setCurrentPage(1);
-    
-    try {
-      const res = await fetch('/api/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: searchText, searchField: field, mode: mode, extraQueries: extras, isExactMatch: isExactMatch }),
-      });
-      
-      if (!res.ok) throw new Error(await res.text());
-      const data = await res.json();
-      if (data.results) setAllResults(data.results);
-    } catch (error: any) {
-      alert(`ขออภัย เกิดข้อผิดพลาดในการสืบค้นข้อมูล\n\n(Error: ${error.message})`);
-    } finally {
-      setIsLoading(false);
-    }
+    clearFilters();
+    const next: SubmittedSearch = { query: searchText, searchField: field, mode, extraQueries: extras, isExactMatch, fetchAll: false, nonce: Date.now() };
+    setSubmitted(next);
+    writeSearchUrl(buildSearchUrl(toUrlState(next)), "push");
   };
 
-  const availableFilters = useMemo(() => {
-    const resCount: Record<string, number> = {};
-    const yearCount: Record<string, number> = {};
-    const advCount: Record<string, number> = {};
-    const majorCount: Record<string, number> = {};
-    const researchTypeCount: Record<string, number> = {};
-    const sampleRangeCount: Record<string, number> = {};
-    const instrumentCount: Record<string, number> = {};
-    const statisticCount: Record<string, number> = {};
+  const facets = data?.facets ?? EMPTY_FACETS;
+  const years = facets.years.map((y) => Number(y.val)).filter((y) => !isNaN(y) && y > 0);
+  const globalMinYear = years.length === 0 ? 2500 : Math.min(...years);
+  const globalMaxYear = years.length === 0 ? new Date().getFullYear() + 543 : Math.max(...years);
 
-    allResults.forEach(item => {
-      if (item.resource_type) resCount[item.resource_type] = (resCount[item.resource_type] || 0) + 1;
-      if (item.publish_year) yearCount[item.publish_year] = (yearCount[item.publish_year] || 0) + 1;
-      if (item.advisor_1) advCount[item.advisor_1] = (advCount[item.advisor_1] || 0) + 1;
-      if (item.advisor_2) advCount[item.advisor_2] = (advCount[item.advisor_2] || 0) + 1;
-      if (item.advisor_3) advCount[item.advisor_3] = (advCount[item.advisor_3] || 0) + 1;
-      
-      const m = item.major?.trim().replace(/\s+/g, ' ');
-      if (m) majorCount[m] = (majorCount[m] || 0) + 1;
+  const applyQuickYear = (yearsBack: number) => {
+    setYearMinRaw(globalMaxYear - yearsBack + 1); setYearMaxRaw(globalMaxYear); setSelectedYearsRaw([]); setCurrentPage(1);
+  };
 
-      if (item.research_type) researchTypeCount[item.research_type] = (researchTypeCount[item.research_type] || 0) + 1;
-      
-      const bucket = getSampleBucket(item.sample_size);
-      if (bucket) sampleRangeCount[bucket] = (sampleRangeCount[bucket] || 0) + 1;
-
-      splitTags(item.instruments).forEach(tag => { instrumentCount[tag] = (instrumentCount[tag] || 0) + 1; });
-      splitTags(item.statistics).forEach(tag => { statisticCount[tag] = (statisticCount[tag] || 0) + 1; });
+  const paginatedResults = useMemo(() => {
+    const results = data?.results ?? [];
+    if (statBumps.source !== data) return results;
+    return results.map((item) => {
+      const bump = statBumps.map[String(item.id)];
+      return bump
+        ? { ...item, view_count: (item.view_count || 0) + bump.view_count, download_count: (item.download_count || 0) + bump.download_count }
+        : item;
     });
+  }, [data, statBumps]);
 
-    const sampleOrder = ["1 - 100 คน", "101 - 200 คน", "201 - 300 คน", "301 - 400 คน", "401 - 500 คน", "501 - 1,000 คน", "มากกว่า 1,000 คน"];
-
-    return {
-      resources: Object.entries(resCount).map(([val, count]) => ({ val, count })).sort((a,b) => a.val.localeCompare(b.val)),
-      years: Object.entries(yearCount).map(([val, count]) => ({ val, count })).sort((a,b) => Number(b.val) - Number(a.val)),
-      advisors: Object.entries(advCount).map(([val, count]) => ({ val, count })).sort((a,b) => a.val.localeCompare(b.val)),
-      majors: Object.entries(majorCount).map(([val, count]) => ({ val, count })).sort((a,b) => a.val.localeCompare(b.val)),
-      researchTypes: Object.entries(researchTypeCount).map(([val, count]) => ({ val, count })).sort((a,b) => a.val.localeCompare(b.val)),
-      sampleRanges: Object.entries(sampleRangeCount).map(([val, count]) => ({ val, count })).sort((a, b) => sampleOrder.indexOf(a.val) - sampleOrder.indexOf(b.val)),
-      instruments: Object.entries(instrumentCount).map(([val, count]) => ({ val, count })).sort((a,b) => b.count - a.count),
-      statistics: Object.entries(statisticCount).map(([val, count]) => ({ val, count })).sort((a,b) => b.count - a.count)
-    };
-  }, [allResults]);
-
-  const globalMinYear = useMemo(() => availableFilters.years.length === 0 ? 2500 : Math.min(...availableFilters.years.map(y => Number(y.val))), [availableFilters]);
-  const globalMaxYear = useMemo(() => availableFilters.years.length === 0 ? new Date().getFullYear() + 543 : Math.max(...availableFilters.years.map(y => Number(y.val))), [availableFilters]);
-
-  const applyQuickYear = (yearsBack: number) => { setYearMin(globalMaxYear - yearsBack + 1); setYearMax(globalMaxYear); setSelectedYears([]); };
-
-  const filteredAndSortedResults = useMemo(() => {
-    let filtered = allResults.filter(item => {
-      const matchResource = selectedResources.length === 0 || selectedResources.includes(item.resource_type!);
-      const matchMajor = selectedMajors.length === 0 || selectedMajors.includes((item.major || '').trim().replace(/\s+/g, ' '));
-      const matchResearchType = selectedResearchTypes.length === 0 || (item.research_type && selectedResearchTypes.includes(item.research_type));
-      const matchAdvisor = selectedAdvisors.length === 0 || selectedAdvisors.includes(item.advisor_1!) || selectedAdvisors.includes(item.advisor_2!) || selectedAdvisors.includes(item.advisor_3!);
-
-      const itemBucket = getSampleBucket(item.sample_size);
-      const matchSampleRange = selectedSampleRanges.length === 0 || (itemBucket && selectedSampleRanges.includes(itemBucket));
-
-      const itemInstruments = splitTags(item.instruments);
-      const matchInstrument = selectedInstruments.length === 0 || selectedInstruments.some(inst => itemInstruments.includes(inst));
-
-      const itemStats = splitTags(item.statistics);
-      const matchStatistic = selectedStatistics.length === 0 || selectedStatistics.some(st => itemStats.includes(st));
-
-      let matchYear = true;
-      if (selectedYears.length > 0) { matchYear = selectedYears.includes(item.publish_year || ""); } 
-      else if (yearMin !== "" || yearMax !== "") {
-        const itemYear = Number(item.publish_year);
-        if (!item.publish_year || isNaN(itemYear) || itemYear === 0) matchYear = false; 
-        else {
-           if (yearMin !== "" && itemYear < yearMin) matchYear = false;
-           if (yearMax !== "" && itemYear > yearMax) matchYear = false;
-        }
-      }
-
-      let matchRefine = true;
-      const validRefines = refineQueries.filter(q => q.text.trim() !== "");
-      if (validRefines.length > 0) {
-        let currentMatch = false;
-        validRefines.forEach((q, idx) => {
-          const text = q.text.toLowerCase();
-          const check = (val: string | undefined) => (val || '').toLowerCase().includes(text);
-          let fieldMatch = false;
-
-          if (q.field === 'all') fieldMatch = check(item.title_th) || check(item.title_en) || check(item.author) || check(item.keywords) || check(item.major) || check(item.abstract_th);
-          else if (q.field === 'title') fieldMatch = check(item.title_th) || check(item.title_en);
-          else if (q.field === 'year') fieldMatch = check(item.publish_year);
-          else if (q.field === 'advisor') fieldMatch = check(item.advisor_1) || check(item.advisor_2) || check(item.advisor_3);
-          else fieldMatch = check((item as any)[q.field]);
-
-          if (idx === 0) currentMatch = q.operator === 'NOT' ? !fieldMatch : fieldMatch;
-          else {
-            if (q.operator === 'AND') currentMatch = currentMatch && fieldMatch;
-            else if (q.operator === 'OR') currentMatch = currentMatch || fieldMatch;
-            else if (q.operator === 'NOT') currentMatch = currentMatch && !fieldMatch;
-          }
-        });
-        matchRefine = currentMatch;
-      }
-      return matchResource && matchMajor && matchAdvisor && matchResearchType && matchSampleRange && matchInstrument && matchStatistic && matchYear && matchRefine;
+  /** บันทึกยอดวิว/ดาวน์โหลด (แสดงผลทันที แล้วส่งไปบวกในฐานข้อมูล) */
+  const trackStat = useCallback((id: string | number, type: 'view' | 'download') => {
+    const field = type === 'view' ? 'view_count' : 'download_count';
+    setStatBumps((prev) => {
+      const map = prev.source === data ? { ...prev.map } : {};
+      const current = map[String(id)] ?? { view_count: 0, download_count: 0 };
+      map[String(id)] = { ...current, [field]: current[field] + 1 };
+      return { source: data, map };
     });
-
-    if (searchMode === "Semantic") filtered.sort((a, b) => (b.similarity || 0) - (a.similarity || 0));
-    else {
-      if (sortBy === "newest") filtered.sort((a, b) => Number(b.publish_year || 0) - Number(a.publish_year || 0));
-      else if (sortBy === "oldest") filtered.sort((a, b) => Number(a.publish_year || 0) - Number(b.publish_year || 0));
-      else if (sortBy === "alphabeticalAsc") filtered.sort((a, b) => (a.title_th || "").localeCompare(b.title_th || ""));
-      else if (sortBy === "alphabeticalDesc") filtered.sort((a, b) => (b.title_th || "").localeCompare(a.title_th || ""));
-    }
-    return filtered;
-  }, [allResults, selectedResources, selectedYears, selectedAdvisors, selectedMajors, selectedResearchTypes, selectedSampleRanges, selectedInstruments, selectedStatistics, sortBy, searchMode, refineQueries, yearMin, yearMax]);
-
-  const totalPages = Math.ceil(filteredAndSortedResults.length / itemsPerPage);
-  const paginatedResults = filteredAndSortedResults.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
-  const trackStat = async (id: string | number, type: 'view' | 'download') => {
-    setAllResults(prev => prev.map(item => item.id == id ? { ...item, [type === 'view' ? 'view_count' : 'download_count']: (item[type === 'view' ? 'view_count' : 'download_count'] || 0) + 1 } : item));
     fetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trackStat: true, id, type }), keepalive: true }).catch(console.error);
-  };
+  }, [data]);
+
+  // คำที่ใช้ไฮไลต์บนการ์ด (เฉพาะโหมด Keyword — Semantic ไม่ได้จับคำตรงตัว)
+  const highlightKey = submitted && !submitted.fetchAll && submitted.mode !== "Semantic"
+    ? JSON.stringify([submitted.query, submitted.extraQueries, activeRefine.map((q) => q.operator === "NOT" ? "" : q.text)])
+    : "";
+  const highlight = useMemo(() => {
+    if (!highlightKey) return [];
+    const [q, extras, refine] = JSON.parse(highlightKey) as [string, SearchQuery[], string[]];
+    return highlightWords([...relevanceTerms(q, extras), ...refine.filter(Boolean)]);
+  }, [highlightKey]);
+
+  const hasSearched = submitted !== null;
+  // isLoading = ค้นหาใหม่ (แสดง skeleton) | isRefreshing = เปลี่ยนตัวกรอง/หน้า (คงผลเดิมไว้ระหว่างโหลด)
+  const isLoading = hasSearched && loading && (data === undefined || dataRefreshKey !== submitted?.nonce);
+  const isRefreshing = hasSearched && loading && !isLoading;
+  const searchError = error ? `ขออภัย เกิดข้อผิดพลาดในการสืบค้นข้อมูล (${error})` : null;
 
   return {
     query, setQuery, searchField, setSearchField, searchMode, setSearchMode, showAdvanced, setShowAdvanced,
     extraQueries, setExtraQueries, refineQueries, setRefineQueries,
-    isLoading, hasSearched, sortBy, setSortBy, allResults,
-    filteredAndSortedResults, paginatedResults, totalPages, currentPage, setCurrentPage, itemsPerPage, setItemsPerPage,
-    showFilters, setShowFilters, availableFilters, globalMinYear, globalMaxYear,
-    selectedResources, setSelectedResources, selectedYears, setSelectedYears, selectedAdvisors, setSelectedAdvisors, selectedMajors, setSelectedMajors, 
+    isLoading, isRefreshing, searchError, hasSearched, sortBy, setSortBy,
+    /** จำนวนผลลัพธ์หลังใช้ตัวกรอง */
+    totalResults: data?.total ?? 0,
+    /** จำนวนผลลัพธ์ของคำค้น (ก่อนใช้ตัวกรอง) */
+    baseTotal: data?.baseTotal ?? 0,
+    highlight,
+    paginatedResults, totalPages: data?.totalPages ?? 0, currentPage, setCurrentPage, itemsPerPage, setItemsPerPage,
+    showFilters, setShowFilters, availableFilters: facets, globalMinYear, globalMaxYear,
+    selectedResources, setSelectedResources, selectedYears, setSelectedYears, selectedAdvisors, setSelectedAdvisors, selectedMajors, setSelectedMajors,
     selectedResearchTypes, setSelectedResearchTypes, selectedSampleRanges, setSelectedSampleRanges, selectedInstruments, setSelectedInstruments, selectedStatistics, setSelectedStatistics,
     yearMin, setYearMin, yearMax, setYearMax,
     dynamicMajors, loadRealMajors, executeSearch, trackStat, handleReset, applyQuickYear, fetchRecentItems

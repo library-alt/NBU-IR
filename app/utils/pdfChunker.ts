@@ -1,95 +1,141 @@
 // app/utils/pdfChunker.ts
-import * as pdfjsLib from 'pdfjs-dist';
+// อ่านข้อความจาก PDF ฝั่งเบราว์เซอร์ (pdf.js โหลดแบบ dynamic เมื่อใช้งานจริงเท่านั้น)
+import { cleanAndRepairThaiText } from './thaiText';
+import { toArabicDigits, type PageText } from './thesisStructure';
 
-export interface ChunkWithMeta {
-  pageNumber: number; // ⭐️ คราวนี้จะเป็นเลขหน้าที่ตรงกับบนกระดาษเป๊ะๆ
-  content: string;
+export { cleanAndRepairThaiText };
+
+export type { ChunkWithMeta, PageText } from './thesisStructure';
+
+type PdfJs = typeof import('pdfjs-dist');
+type PdfDocument = Awaited<ReturnType<PdfJs['getDocument']>['promise']>;
+
+let pdfjsPromise: Promise<PdfJs> | null = null;
+
+async function loadPdfJs(): Promise<PdfJs> {
+  if (!pdfjsPromise) {
+    pdfjsPromise = import('pdfjs-dist').then((pdfjs) => {
+      pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
+      return pdfjs;
+    });
+  }
+  return pdfjsPromise;
 }
 
-const THAI_WORD_REPAIR: Record<string, string> = {
-  'ลาดับ': 'ลำดับ', 'จานวน': 'จำนวน', 'สาคัญ': 'สำคัญ', 'สาหรับ': 'สำหรับ',
-  'ดาเนิน': 'ดำเนิน', 'กาหนด': 'กำหนด', 'สารอง': 'สำรอง', 'สารวจ': 'สำรวจ',
-  'สาเร็จ': 'สำเร็จ', 'คานวณ': 'คำนวณ', 'ทาการ': 'ทำการ', 'นามา': 'นำมา',
-  'นาไป': 'นำไป', 'ตาบล': 'ตำบล', 'อาเภอ': 'อำเภอ', 'จาแนก': 'จำแนก',
-  'จาลอง': 'จำลอง', 'กาลัง': 'กำลัง', 'จาเป็น': 'จำเป็น', 'ทาให้': 'ทำให้',
-  'ข้อจากัด': 'ข้อจำกัด', 'สม่าเสมอ': 'สม่ำเสมอ', 'ทานาย': 'ทำนาย',
-  'คาถาม': 'คำถาม', 'คาตอบ': 'คำตอบ', 'คาชี้แจง': 'คำชี้แจง', 'คาแนะนา': 'คำแนะนำ',
-  'คานึง': 'คำนึง', 'ตาแหน่ง': 'ตำแหน่ง', 'ลาพัง': 'ลำพัง', 'ลาบาก': 'ลำบาก',
-  'น้า': 'น้ำ', 'ซ้า': 'ซ้ำ', 'ย้า': 'ย้ำ', 'ต่า': 'ต่ำ', 'ย่า': 'ย่ำ'
-};
-
-export function cleanAndRepairThaiText(text: string): string {
-  if (!text) return "";
-  let cleaned = text;
-  cleaned = cleaned.replace(/\u0E4D\u0E32/g, 'ำ');
-  cleaned = cleaned.replace(/\u0E4D([\u0E48-\u0E4B])\u0E32/g, '$1ำ'); 
-  cleaned = cleaned.replace(/[\uF700-\uF704]/g, ''); 
-  cleaned = cleaned.replace(/\uF705/g, '่').replace(/\uF706/g, '้').replace(/\uF70A/g, '่').replace(/\uF70B/g, '้');
-  cleaned = cleaned.replace(/([\u0E48-\u0E4C])([\u0E31\u0E34-\u0E37])/g, '$2$1');
-  cleaned = cleaned.replace(/([ก-ฮ])\s+([่-๋ิ-ืุ-ู็์])/g, '$1$2');
-  for (const [broken, fixed] of Object.entries(THAI_WORD_REPAIR)) {
-    cleaned = cleaned.replace(new RegExp(broken, 'g'), fixed);
-  }
-  return cleaned;
+async function openPdf(file: File): Promise<PdfDocument> {
+  const pdfjs = await loadPdfJs();
+  return pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
 }
 
-export async function extractAndChunkPDF(file: File): Promise<ChunkWithMeta[]> {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+/** ดึงเฉพาะข้อความจาก text items (ข้าม marked content ที่ไม่มีข้อความ) */
+function itemStrings(items: readonly unknown[]): string[] {
+  return items.flatMap((item) =>
+    item && typeof item === 'object' && 'str' in item && typeof (item as { str: unknown }).str === 'string'
+      ? [(item as { str: string }).str]
+      : [],
+  );
+}
 
-  const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  const chunks: ChunkWithMeta[] = [];
-
-  for (let filePageNum = 1; filePageNum <= pdf.numPages; filePageNum++) {
-    const page = await pdf.getPage(filePageNum);
-    const textContent = await page.getTextContent();
-    
-    // ⭐️ พระเอกอยู่ตรงนี้! พยายามดึง "เลขหน้าที่พิมพ์อยู่บนกระดาษ" ออกมา
-    // ปกติเลขหน้ามักจะเป็น item แรกๆ (มุมซ้าย/ขวาบน) หรือ item ท้ายๆ (ตรงกลาง/มุมล่าง)
-    // และจะเป็นตัวเลขโดดๆ (ไม่มีตัวอักษรปน)
-    let printedPageNum = filePageNum; // ถ้าหาไม่เจอ ให้ใช้เลขหน้าของ PDF ไปก่อน
-    
-    const possiblePageNumbers = textContent.items
-      .map((item: any) => item.str.trim())
-      .filter((str: string) => /^\d+$/.test(str)); // หาเฉพาะตัวเลขล้วนๆ
-      
-    // ถ้าเจอตัวเลขล้วนๆ ให้สันนิษฐานว่าตัวที่ 1 (หัวกระดาษ) หรือตัวสุดท้าย (ท้ายกระดาษ) คือเลขหน้า
-    if (possiblePageNumbers.length > 0) {
-       const firstNum = parseInt(possiblePageNumbers[0], 10);
-       const lastNum = parseInt(possiblePageNumbers[possiblePageNumbers.length - 1], 10);
-       
-       // ใช้เงื่อนไข: ถ้ามันดูเป็นตัวเลขหน้าที่สมเหตุสมผล ให้ใช้ตัวนั้น
-       if (firstNum > 0 && firstNum < 1000) printedPageNum = firstNum;
-       else if (lastNum > 0 && lastNum < 1000) printedPageNum = lastNum;
-    }
-
-    const rawPageText = textContent.items
-      .map((item: any) => item.str)
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    if (!rawPageText || rawPageText.length < 30) continue;
-
-    const pageText = cleanAndRepairThaiText(rawPageText);
-    const paragraphs = pageText.split(/(?<=[.!?ฯ])\s+|\n+/);
-    let currentChunk = "";
-
-    for (const para of paragraphs) {
-      if ((currentChunk + " " + para).length > 800) {
-        if (currentChunk.trim()) {
-          // ⭐️ ใช้เลขหน้าบนกระดาษ บันทึกลงฐานข้อมูล
-          chunks.push({ pageNumber: printedPageNum, content: currentChunk.trim() });
-        }
-        currentChunk = para;
-      } else {
-        currentChunk += (currentChunk ? " " : "") + para;
-      }
-    }
-    if (currentChunk.trim()) {
-      // ⭐️ ใช้เลขหน้าบนกระดาษ
-      chunks.push({ pageNumber: printedPageNum, content: currentChunk.trim() });
-    }
+/** อ่านข้อความทั้งเล่ม (หรือ maxPages หน้าแรก) พร้อมซ่อมภาษาไทย */
+export async function extractPdfText(file: File, maxPages?: number): Promise<string> {
+  const pdf = await openPdf(file);
+  const last = maxPages ? Math.min(maxPages, pdf.numPages) : pdf.numPages;
+  let text = '';
+  for (let i = 1; i <= last; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += cleanAndRepairThaiText(itemStrings(content.items).join(' ') + '\n');
   }
-  return chunks;
+  return text;
+}
+
+interface PositionedItem {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+  fontSize: number;
+}
+
+function positionedItems(items: readonly unknown[]): PositionedItem[] {
+  return items.flatMap((item) => {
+    if (!item || typeof item !== 'object' || !('str' in item)) return [];
+    const it = item as { str: unknown; transform?: number[]; width?: number; height?: number };
+    if (typeof it.str !== 'string' || !it.str) return [];
+    const t = it.transform ?? [];
+    return [{
+      str: it.str,
+      x: t[4] ?? 0,
+      y: t[5] ?? 0,
+      width: it.width ?? 0,
+      fontSize: Math.abs(it.height || t[3] || t[0] || 10),
+    }];
+  });
+}
+
+/**
+ * ต่อชิ้นข้อความในบรรทัดเดียวกัน: ใส่ช่องว่างเฉพาะเมื่อมีระยะห่างจริงบนหน้ากระดาษ
+ * (pdf.js มักแบ่งคำไทยเป็นหลายชิ้น ถ้าต่อด้วยช่องว่างทุกครั้งจะได้ "มหา วิ ทยา ลัย")
+ */
+function joinRow(parts: PositionedItem[]): string {
+  let out = '';
+  let prev: PositionedItem | null = null;
+  for (const part of parts) {
+    if (prev) {
+      const gap = part.x - (prev.x + prev.width);
+      const needsSpace = gap > Math.max(1, prev.fontSize * 0.18) && !/\s$/.test(out) && !/^\s/.test(part.str);
+      if (needsSpace) out += ' ';
+    }
+    out += part.str;
+    prev = part;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+/** รวม text items เป็นบรรทัดตามตำแหน่งแนวตั้ง (บนลงล่าง) */
+function toLines(items: PositionedItem[]): string[] {
+  const rows: { y: number; parts: PositionedItem[] }[] = [];
+  for (const item of items) {
+    const row = rows.find((r) => Math.abs(r.y - item.y) < Math.max(2, item.fontSize * 0.3));
+    if (row) row.parts.push(item);
+    else rows.push({ y: item.y, parts: [item] });
+  }
+  return rows
+    .sort((a, b) => b.y - a.y)
+    .map((r) => joinRow(r.parts.sort((a, b) => a.x - b.x)))
+    .filter(Boolean);
+}
+
+/**
+ * เลขหน้าที่พิมพ์บนกระดาษ: บรรทัดที่เป็นตัวเลขล้วน (ไทย/อารบิก) ใน 2 บรรทัดแรกหรือ 2 บรรทัดสุดท้าย
+ * ถ้าไม่มี ใช้ตัวเลขท้ายบรรทัดแรก (เลขหน้าที่อยู่แถวเดียวกับหัวกระดาษ)
+ */
+function printedPageNumber(lines: string[], fallback: number): number {
+  const valid = (n: number) => n > 0 && n < 1000;
+  const edges = [...lines.slice(0, 2), ...lines.slice(-2)].map((l) => toArabicDigits(l).trim());
+  for (const line of edges) {
+    if (/^\d{1,3}$/.test(line) && valid(Number(line))) return Number(line);
+  }
+  const trailing = toArabicDigits(lines[0] ?? '').trim().match(/\s(\d{1,3})$/);
+  if (trailing && valid(Number(trailing[1]))) return Number(trailing[1]);
+  return fallback;
+}
+
+/** แปลง text items ของ pdf.js 1 หน้าเป็นบรรทัด (ซ่อมภาษาไทยแล้ว) + เลขหน้าที่พิมพ์ */
+export function pageFromTextItems(items: readonly unknown[], fileNumber: number): PageText {
+  const lines = toLines(positionedItems(items)).map(cleanAndRepairThaiText);
+  return { fileNumber, printedNumber: printedPageNumber(lines, fileNumber), lines };
+}
+
+/** อ่าน PDF ทีละหน้าเป็นบรรทัด (ซ่อมภาษาไทยแล้ว) */
+export async function extractPdfPages(file: File, onProgress?: (done: number, total: number) => void): Promise<PageText[]> {
+  const pdf = await openPdf(file);
+  const pages: PageText[] = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const content = await page.getTextContent();
+    pages.push(pageFromTextItems(content.items, n));
+    onProgress?.(n, pdf.numPages);
+  }
+  return pages;
 }

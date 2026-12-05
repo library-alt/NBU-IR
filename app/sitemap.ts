@@ -1,69 +1,42 @@
 // app/sitemap.ts
-import { MetadataRoute } from 'next';
-import { createClient } from '@supabase/supabase-js';
+import type { MetadataRoute } from 'next';
+import { getSiteUrl } from './lib/env';
+import { getPublicSupabase } from './lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
+const STEP = 1000;
+const MAX_ROWS = 50_000; // ขีดจำกัดจำนวน URL ต่อ sitemap ตามมาตรฐาน
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://nbu-ir.vercel.app';
+  const baseUrl = getSiteUrl();
+  const home: MetadataRoute.Sitemap[number] = { url: baseUrl, lastModified: new Date(), changeFrequency: 'daily', priority: 1.0 };
 
-  // ⭐️ 1. ดักจับค่าตัวแปรก่อน ป้องกัน Error: supabaseUrl is required ตอน Build
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseKey) {
-    return [
-      {
-        url: baseUrl,
-        lastModified: new Date(),
-        changeFrequency: 'daily',
-        priority: 1.0,
-      },
-    ];
-  }
-
-  let allTheses: any[] = [];
-
+  const rows: { id: string | number; created_at?: string | null }[] = [];
   try {
-    // ⭐️ 2. ย้ายการเชื่อมต่อเข้ามาไว้ข้างในฟังก์ชันนี้
-    const supabase = createClient(supabaseUrl, supabaseKey);
-
-    let from = 0;
-    const step = 1000;
-
-    // ดึง ID วิทยานิพนธ์ทั้งหมด (วนลูปทีละ 1,000 รายการ)
-    while (true) {
+    const supabase = getPublicSupabase();
+    for (let from = 0; from < MAX_ROWS; from += STEP) {
       const { data, error } = await supabase
         .from('theses')
         .select('id, created_at')
-        .range(from, from + step - 1);
-
+        .order('id', { ascending: true })
+        .range(from, from + STEP - 1);
       if (error || !data || data.length === 0) break;
-      allTheses = allTheses.concat(data);
-      if (data.length < step) break;
-      from += step;
-      if (from > 30000) break; // ป้องกัน Loop เกินขนาด
+      rows.push(...data);
+      if (data.length < STEP) break;
     }
   } catch (err) {
+    // ไม่มี env ตอน build หรือฐานข้อมูลล่ม: ส่งเฉพาะหน้าแรก
     console.error('Sitemap fetch error:', err);
   }
 
-  // แปลงวิทยานิพนธ์แต่ละเล่มเป็น URL ใน Sitemap
-  const thesisUrls: MetadataRoute.Sitemap = allTheses.map((thesis) => ({
-    url: `${baseUrl}/thesis/${thesis.id}`,
-    lastModified: thesis.created_at ? new Date(thesis.created_at) : new Date(),
-    changeFrequency: 'monthly',
-    priority: 0.8,
-  }));
-
-  // ส่งกลับรายชื่อหน้าทั้งหมด (หน้าแรก + ทุกเล่มในคลัง)
   return [
-    {
-      url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 1.0,
-    },
-    ...thesisUrls,
+    home,
+    ...rows.map((t) => ({
+      url: `${baseUrl}/thesis/${t.id}`,
+      lastModified: t.created_at ? new Date(t.created_at) : new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.8,
+    })),
   ];
 }

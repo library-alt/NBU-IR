@@ -3,20 +3,34 @@
 
 import { useState, useRef, useEffect } from "react";
 import Papa from "papaparse";
-import { UploadCloud, FileUp, Play, CheckCircle2, AlertCircle, AlertTriangle, Loader2, RefreshCw, XCircle } from "lucide-react";
+import { UploadCloud, FileUp, Play, CheckCircle2, AlertCircle, AlertTriangle, Loader2, RefreshCw, XCircle, SearchCheck } from "lucide-react";
+import type { DuplicateCandidate } from "../../types/thesis";
+
+type CsvRow = Record<string, string>;
+type LogStatus = 'success' | 'error' | 'duplicate' | 'possible_duplicate' | 'cancel';
+
+interface ImportResult {
+  success?: boolean;
+  status?: 'success' | 'duplicate' | 'possible_duplicate';
+  title?: string;
+  error?: string;
+  matches?: DuplicateCandidate[];
+}
 
 export default function ImportPage() {
   const [file, setFile] = useState<File | null>(null);
-  const [previewData, setPreviewData] = useState<any[]>([]);
+  const [previewData, setPreviewData] = useState<CsvRow[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isCancelled, setIsCancelled] = useState(false);
+  // ตรวจจับข้อมูลซ้ำเชิงความหมายด้วย AI (embedding) ก่อนบันทึก
+  const [checkSemanticDuplicates, setCheckSemanticDuplicates] = useState(true);
   
   // ใช้ useRef ควบคุมการหยุดการทำงานกลางคัน
   const cancelFlagRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [progress, setProgress] = useState({ current: 0, total: 0, success: 0, duplicate: 0, fail: 0 });
-  const [logs, setLogs] = useState<{title: string, status: 'success'|'error'|'duplicate'|'cancel', msg?: string}[]>([]);
+  const [progress, setProgress] = useState({ current: 0, total: 0, success: 0, duplicate: 0, possible: 0, fail: 0 });
+  const [logs, setLogs] = useState<{title: string, status: LogStatus, msg?: string}[]>([]);
 
   useEffect(() => {
     cancelFlagRef.current = isCancelled;
@@ -27,12 +41,12 @@ export default function ImportPage() {
     if (!selectedFile) return;
     setFile(selectedFile);
 
-    Papa.parse(selectedFile, {
+    Papa.parse<CsvRow>(selectedFile, {
       header: true,
       skipEmptyLines: true,
       complete: function (results) {
         setPreviewData(results.data);
-        setProgress({ current: 0, total: results.data.length, success: 0, duplicate: 0, fail: 0 });
+        setProgress({ current: 0, total: results.data.length, success: 0, duplicate: 0, possible: 0, fail: 0 });
         setLogs([]);
         setIsCancelled(false);
       },
@@ -49,6 +63,7 @@ export default function ImportPage() {
     
     let successCount = 0;
     let duplicateCount = 0;
+    let possibleCount = 0;
     let failCount = 0;
     const newLogs: typeof logs = [];
 
@@ -67,31 +82,39 @@ export default function ImportPage() {
         const res = await fetch('/api/admin/import', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(row)
+          body: JSON.stringify({ row, force: !checkSemanticDuplicates })
         });
 
-        const data = await res.json();
+        const data: ImportResult = await res.json().catch(() => ({}));
 
         if (res.ok && data.success) {
           if (data.status === 'duplicate') {
             duplicateCount++;
-            newLogs.unshift({ title: data.title, status: 'duplicate', msg: 'ข้าม: มีข้อมูลนี้ในระบบแล้ว' });
+            newLogs.unshift({ title: data.title || row['ชื่อวิทยานิพนธ์'], status: 'duplicate', msg: 'ข้าม: มีข้อมูลนี้ในระบบแล้ว' });
           } else {
             successCount++;
-            newLogs.unshift({ title: data.title, status: 'success' });
+            newLogs.unshift({ title: data.title || row['ชื่อวิทยานิพนธ์'], status: 'success' });
           }
+        } else if (data.status === 'possible_duplicate') {
+          possibleCount++;
+          const top = data.matches?.[0];
+          newLogs.unshift({
+            title: data.title || row['ชื่อวิทยานิพนธ์'],
+            status: 'possible_duplicate',
+            msg: top ? `ข้าม: เนื้อหาคล้าย #${top.id} "${top.title_th}" (${(top.similarity * 100).toFixed(1)}%) — ตรวจสอบแล้วบันทึกเองที่หน้า TDC หรือปิดการตรวจซ้ำด้วย AI` : 'ข้าม: อาจซ้ำกับข้อมูลที่มีอยู่',
+          });
         } else {
           failCount++;
-          newLogs.unshift({ title: row['ชื่อวิทยานิพนธ์'] || `Row ${i+1}`, status: 'error', msg: data.error });
+          newLogs.unshift({ title: row['ชื่อวิทยานิพนธ์'] || `Row ${i+1}`, status: 'error', msg: data.error || `HTTP ${res.status}` });
         }
-      } catch (err: any) {
+      } catch (err) {
         failCount++;
-        newLogs.unshift({ title: row['ชื่อวิทยานิพนธ์'] || `Row ${i+1}`, status: 'error', msg: err.message });
+        newLogs.unshift({ title: row['ชื่อวิทยานิพนธ์'] || `Row ${i+1}`, status: 'error', msg: err instanceof Error ? err.message : String(err) });
       }
 
       // อัปเดต UI ให้เห็นความคืบหน้าแบบ Real-time
       setLogs([...newLogs]);
-      setProgress(prev => ({ ...prev, success: successCount, duplicate: duplicateCount, fail: failCount }));
+      setProgress(prev => ({ ...prev, success: successCount, duplicate: duplicateCount, possible: possibleCount, fail: failCount }));
     }
 
     setIsUploading(false);
@@ -104,7 +127,7 @@ export default function ImportPage() {
   const handleReset = () => {
     setFile(null);
     setPreviewData([]);
-    setProgress({ current: 0, total: 0, success: 0, duplicate: 0, fail: 0 });
+    setProgress({ current: 0, total: 0, success: 0, duplicate: 0, possible: 0, fail: 0 });
     setLogs([]);
     setIsCancelled(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -160,6 +183,7 @@ export default function ImportPage() {
                   <div className="flex flex-wrap gap-3 text-sm font-bold mt-2">
                     <span className="text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> สำเร็จ: {progress.success}</span>
                     <span className="text-amber-500 flex items-center gap-1"><AlertTriangle className="w-4 h-4" /> ซ้ำ/ข้าม: {progress.duplicate}</span>
+                    <span className="text-orange-500 flex items-center gap-1"><SearchCheck className="w-4 h-4" /> อาจซ้ำ (AI): {progress.possible}</span>
                     <span className="text-red-500 flex items-center gap-1"><AlertCircle className="w-4 h-4" /> ล้มเหลว: {progress.fail}</span>
                   </div>
                   
@@ -177,9 +201,18 @@ export default function ImportPage() {
                   )}
                 </div>
               ) : (
+                <>
+                <label className="flex items-start gap-2 mb-4 p-3 rounded-xl border border-amber-200 bg-amber-50 cursor-pointer">
+                  <input type="checkbox" checked={checkSemanticDuplicates} onChange={(e) => setCheckSemanticDuplicates(e.target.checked)} className="mt-0.5 w-4 h-4" />
+                  <span className="text-sm text-amber-900">
+                    <b>ตรวจจับข้อมูลซ้ำด้วย AI</b><br />
+                    <span className="text-xs">ข้ามรายการที่เนื้อหาใกล้เคียงกับข้อมูลเดิมมาก (แม้ชื่อเรื่องสะกดต่างกัน) เพื่อให้ตรวจสอบภายหลัง</span>
+                  </span>
+                </label>
                 <button onClick={startImport} className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white py-3.5 rounded-xl font-bold shadow-md">
                   <Play className="w-5 h-5" /> ยืนยันการนำเข้าข้อมูล
                 </button>
+                </>
               )}
             </div>
           )}
@@ -225,11 +258,13 @@ export default function ImportPage() {
                   <div key={idx} className={`p-2 rounded flex items-start gap-2 
                     ${log.status === 'success' ? 'text-emerald-400 bg-emerald-400/10' : 
                       log.status === 'duplicate' ? 'text-amber-400 bg-amber-400/10' : 
+                      log.status === 'possible_duplicate' ? 'text-orange-300 bg-orange-400/10' : 
                       log.status === 'cancel' ? 'text-blue-400 bg-blue-400/10' : 
                       'text-red-400 bg-red-400/10'}`}
                   >
                     {log.status === 'success' && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />}
                     {log.status === 'duplicate' && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />}
+                    {log.status === 'possible_duplicate' && <SearchCheck className="w-4 h-4 shrink-0 mt-0.5" />}
                     {log.status === 'cancel' && <XCircle className="w-4 h-4 shrink-0 mt-0.5" />}
                     {log.status === 'error' && <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />}
                     <div>

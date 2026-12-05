@@ -1,0 +1,64 @@
+// app/lib/thesis.ts
+// ค่าคงที่และฟังก์ชันกลางเกี่ยวกับข้อมูลวิทยานิพนธ์ (ไม่มี dependency ฝั่งเซิร์ฟเวอร์ จึงทดสอบได้ง่าย)
+
+/** คอลัมน์ที่เปิดเผยต่อสาธารณะ (ไม่รวม embedding ซึ่งมีขนาดใหญ่) */
+export const PUBLIC_THESIS_COLUMNS = [
+  'id', 'title_th', 'title_en', 'author', 'publish_year', 'education_level', 'major', 'resource_type',
+  'abstract_th', 'abstract_en', 'advisor_1', 'advisor_2', 'advisor_3', 'tdc_url', 'drive_url', 'keywords',
+  'call_number', 'view_count', 'download_count', 'ai_summary', 'has_chat', 'research_type', 'sample_size',
+  'instruments', 'statistics',
+] as const;
+
+/** คอลัมน์ที่เพิ่มโดย migration 20261205000001 (PID) */
+export const PID_COLUMNS = ['pid', 'doi', 'created_at', 'updated_at'] as const;
+
+export const PUBLIC_THESIS_SELECT = PUBLIC_THESIS_COLUMNS.join(', ');
+export const THESIS_DETAIL_SELECT = [...PUBLIC_THESIS_COLUMNS, ...PID_COLUMNS].join(', ');
+
+/** คอลัมน์ที่แอดมินแก้ไขได้ผ่านหน้าจัดการข้อมูล */
+export const EDITABLE_THESIS_FIELDS = [
+  'title_th', 'title_en', 'author', 'publish_year', 'education_level', 'major', 'resource_type',
+  'abstract_th', 'abstract_en', 'advisor_1', 'advisor_2', 'advisor_3', 'tdc_url', 'drive_url', 'keywords',
+  'call_number', 'ai_summary', 'has_chat', 'research_type', 'sample_size', 'instruments', 'statistics', 'doi',
+] as const;
+export type EditableThesisField = (typeof EDITABLE_THESIS_FIELDS)[number];
+
+/** ฟิลด์ที่ใช้สร้าง embedding ระดับเล่ม: ถ้าแก้ฟิลด์เหล่านี้ต้องสร้าง embedding ใหม่ */
+export const EMBEDDING_SOURCE_FIELDS = ['title_th', 'major', 'resource_type', 'author', 'keywords', 'abstract_th'] as const;
+
+/** ล้างช่องว่าง/อักขระพิเศษที่มักติดมาจาก Excel หรือ PDF */
+export function cleanText(text: unknown): string | null {
+  if (text === null || text === undefined) return null;
+  const cleaned = String(text).replace(/[\r\n\t\xA0\u200B-\u200D\uFEFF]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return cleaned || null;
+}
+
+/** แยกรายชื่อผู้แต่งที่คั่นด้วย , / และ / and */
+export function splitPeople(value: string | null | undefined): string[] {
+  if (!value) return [];
+  return value
+    .split(/\s*,\s*|\s+และ\s+|\s+and\s+/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** แยกคำสืบค้นที่คั่นด้วย , หรือ ; */
+export function splitKeywords(value: string | null | undefined): string[] {
+  if (!value) return [];
+  return Array.from(new Set(value.split(/[,;]/).map((s) => s.trim()).filter(Boolean)));
+}
+
+type EmbeddingSource = Partial<Record<(typeof EMBEDDING_SOURCE_FIELDS)[number], string | null>>;
+
+/** ข้อความที่ใช้สร้าง embedding ระดับเล่ม (ต้องเหมือนกันทั้งตอนนำเข้าและตอนแก้ไข) */
+export function buildThesisEmbeddingText(t: EmbeddingSource): string {
+  return `ชื่อเรื่อง: ${t.title_th ?? ''} \nสาขาวิชา/ประเภท: ${t.major ?? ''} ${t.resource_type ?? ''}\nผู้แต่ง: ${t.author ?? ''} \nคำสืบค้น: ${t.keywords ?? ''} \nบทคัดย่อ: ${t.abstract_th ?? ''}`;
+}
+
+/** แปลงปี พ.ศ. → ค.ศ. (คืน null ถ้าไม่พบปี 4 หลัก) */
+export function toGregorianYear(year: string | null | undefined): number | null {
+  const match = (year || '').match(/\d{4}/);
+  if (!match) return null;
+  const y = Number(match[0]);
+  return y > 2400 ? y - 543 : y;
+}

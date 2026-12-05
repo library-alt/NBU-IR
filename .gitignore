@@ -42,3 +42,5 @@ next-env.d.ts
 .env*
 **/.env*
 **/env.local
+# ตัวอย่างค่า env (ไม่มีความลับ)
+!.env.example

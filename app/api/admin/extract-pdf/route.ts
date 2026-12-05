@@ -1,23 +1,13 @@
 // app/api/admin/extract-pdf/route.ts
+// สกัดข้อมูลบรรณานุกรมจากข้อความ 10 หน้าแรกของเล่ม
 import { NextResponse } from 'next/server';
-import OpenAI from 'openai';
+import { handleRouteError, readJson } from '../../../lib/errors';
+import { completeJson } from '../../../lib/openai';
+import { extractPdfRequestSchema } from '../../../lib/validation';
 
-export const dynamic = 'force-dynamic'; // ⭐️ บังคับให้ทำงานแบบ Dynamic ป้องกัน Build ค้าง
+export const dynamic = 'force-dynamic';
 
-export async function POST(req: Request) {
-  try {
-    const { text } = await req.json();
-
-    if (!text || text.trim().length === 0) {
-      return NextResponse.json({ error: 'ไม่พบข้อความในไฟล์ PDF' }, { status: 400 });
-    }
-
-    // ⭐️ เรียกใช้ OpenAI ข้างในนี้ ป้องกัน Error ตอน npm run build
-    const openai = new OpenAI({ 
-      apiKey: process.env.OPENAI_API_KEY || '' 
-    });
-
-    const systemPrompt = `คุณเป็นระบบ AI ผู้เชี่ยวชาญด้านการวิเคราะห์เอกสารวิทยานิพนธ์/สารนิพนธ์ของมหาวิทยาลัยนอร์ทกรุงเทพ (North Bangkok University)
+const SYSTEM_PROMPT = `คุณเป็นระบบ AI ผู้เชี่ยวชาญด้านการวิเคราะห์เอกสารวิทยานิพนธ์/สารนิพนธ์ของมหาวิทยาลัยนอร์ทกรุงเทพ (North Bangkok University)
 หน้าที่ของคุณคือ สกัดข้อมูลบรรณานุกรมจากเนื้อหา 10 หน้าแรกของเล่มวิทยานิพนธ์ที่ส่งให้ 
 
 ข้อกำหนดสำคัญ:
@@ -41,21 +31,18 @@ export async function POST(req: Request) {
   "abstract_en": "เนื้อหาบทคัดย่อภาษาอังกฤษทั้งหมด"
 }`;
 
-    const completion = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: `นี่คือข้อความที่สกัดได้จาก 10 หน้าแรกของเล่ม:\n\n${text}` }
+export async function POST(req: Request) {
+  try {
+    const { text } = extractPdfRequestSchema.parse(await readJson(req));
+    const { data } = await completeJson(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: `นี่คือข้อความที่สกัดได้จาก 10 หน้าแรกของเล่ม:\n\n${text}` },
       ],
-      response_format: { type: 'json_object' },
-      temperature: 0.1,
-    });
-
-    const result = JSON.parse(completion.choices[0].message.content || '{}');
-    return NextResponse.json(result);
-
-  } catch (err: any) {
-    console.error('Extract PDF Error:', err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+      0.1,
+    );
+    return NextResponse.json(data);
+  } catch (err) {
+    return handleRouteError(err, 'admin/extract-pdf');
   }
 }

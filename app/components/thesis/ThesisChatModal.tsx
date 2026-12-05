@@ -77,7 +77,7 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
           suggestedQuestions: DEFAULT_QUESTIONS
         }]);
       }
-    } catch (err: any) {
+    } catch {
       setMessages(prev => [...prev, { 
         role: 'assistant', 
         content: "เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง",
@@ -249,7 +249,7 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
 
               <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 max-h-60 overflow-y-auto text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-sans italic relative">
                 <Quote className="w-8 h-8 text-blue-200 dark:text-slate-800 absolute top-2 right-2 pointer-none" />
-                "{activeSource.content}"
+                &ldquo;{activeSource.content}&rdquo;
               </div>
 
               <div className="flex justify-end pt-1">

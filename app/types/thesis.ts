@@ -11,6 +11,11 @@ export interface SearchQuery {
 
 export interface Thesis {
   id: string | number;
+  /** Persistent identifier เช่น NBU-IR-000123 (กำหนดโดยฐานข้อมูล ไม่เปลี่ยนแปลง) */
+  pid?: string | null;
+  doi?: string | null;
+  created_at?: string;
+  updated_at?: string;
   title_th: string;
   title_en?: string;
   author: string;
@@ -38,4 +43,15 @@ export interface Thesis {
   sample_size?: string;
   instruments?: string;
   statistics?: string;
+}
+
+/** ช่องข้อมูลที่ระบบควบคุมรายการหลักฐาน (Authority Control) ดูแล */
+export type AuthorityField = 'major' | 'advisor' | 'resource_type' | 'education_level';
+
+export interface DuplicateCandidate {
+  id: string;
+  title_th: string;
+  author?: string | null;
+  publish_year?: string | null;
+  similarity: number;
 }

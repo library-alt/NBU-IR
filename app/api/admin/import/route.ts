@@ -1,109 +1,117 @@
 // app/api/admin/import/route.ts
+// นำเข้า 1 รายการ (จาก CSV หรือหน้า TDC): ปรับค่าตาม Authority Control → ตรวจซ้ำ → สร้าง embedding → บันทึก
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import OpenAI from 'openai';
+import { z } from 'zod';
+import { loadAuthorityResolver } from '../../../lib/authority/server';
+import { findSimilarByEmbedding } from '../../../lib/duplicates';
+import { getDuplicateThreshold } from '../../../lib/env';
+import { AppError, handleRouteError, readJson } from '../../../lib/errors';
+import { embedText } from '../../../lib/openai';
+import { getAdminSupabase } from '../../../lib/supabase';
+import { buildThesisEmbeddingText, cleanText } from '../../../lib/thesis';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+type Row = Record<string, unknown>;
 
-function cleanText(text: any) {
-  if (!text) return null;
-  return String(text).replace(/[\r\n\t\xA0\u200B-\u200D\uFEFF]+/g, ' ').replace(/\s+/g, ' ').trim();
+/** รองรับทั้งรูปแบบใหม่ { row, force } และแบบเดิมที่ส่งแถวมาตรงๆ */
+const importSchema = z.union([
+  z.object({ row: z.record(z.string(), z.unknown()), force: z.boolean().optional() }),
+  z.record(z.string(), z.unknown()).transform((row) => ({ row, force: false })),
+]);
+
+const KEYWORD_COLUMNS = ['คำสืบค้น', ...Array.from({ length: 10 }, (_, i) => `คำสืบค้น ${i + 1}`)];
+
+function pick(row: Row, ...keys: string[]): string | null {
+  for (const key of keys) {
+    const value = cleanText(row[key]);
+    if (value) return value;
+  }
+  return null;
+}
+
+function toBoolean(value: unknown): boolean {
+  if (typeof value === 'boolean') return value;
+  return ['true', '1', 'yes', 'y', 'ใช่'].includes(String(value ?? '').trim().toLowerCase());
 }
 
 export async function POST(req: Request) {
   try {
-    const row = await req.json();
+    const { row, force } = importSchema.parse(await readJson(req));
+    const resolve = await loadAuthorityResolver();
 
-    const titleTh = cleanText(row['ชื่อวิทยานิพนธ์']);
-    if (!titleTh) return NextResponse.json({ error: 'ข้าม: ไม่มีชื่อวิทยานิพนธ์' }, { status: 400 });
+    const titleTh = pick(row, 'ชื่อวิทยานิพนธ์');
+    if (!titleTh) throw new AppError(400, 'ข้าม: ไม่มีชื่อวิทยานิพนธ์');
 
-    const resourceTypeClean = cleanText(row['ประเภททรัพยากร'] || row['ประเภท']) || 'วิทยานิพนธ์';
+    const resourceType = resolve('resource_type', pick(row, 'ประเภททรัพยากร', 'ประเภท')) || 'วิทยานิพนธ์';
+    const supabase = getAdminSupabase();
 
-    // เช็คข้อมูลซ้ำ
-    const { data: existing } = await supabase
+    // 1) ซ้ำแบบตรงตัว: ชื่อเรื่อง + ประเภทเดียวกัน
+    const { data: existingRows, error: existingError } = await supabase
       .from('theses')
       .select('id')
       .eq('title_th', titleTh)
-      .eq('resource_type', resourceTypeClean)
-      .maybeSingle();
+      .eq('resource_type', resourceType)
+      .limit(1);
+    if (existingError) throw existingError;
+    const existing = existingRows?.[0];
+    if (existing) return NextResponse.json({ success: true, status: 'duplicate', id: existing.id, title: titleTh });
 
-    if (existing) {
-      return NextResponse.json({ success: true, status: 'duplicate', id: existing.id, title: titleTh });
+    const keywords = KEYWORD_COLUMNS.map((k) => cleanText(row[k])).filter((k): k is string => Boolean(k)).join(', ');
+    const author = pick(row, 'ชื่อผู้จัดทำ')?.replace(/\s+และ\s+/g, ', ').replace(/\s+and\s+/gi, ', ').replace(/,,/g, ',') ?? null;
+    const major = resolve('major', pick(row, 'สาขาวิชา'));
+    const abstractTh = pick(row, 'บทคัดย่อไทย', 'บทคัดย่อ (TH)', 'สารสังเขป');
+
+    const embedding = await embedText(
+      buildThesisEmbeddingText({ title_th: titleTh, major, resource_type: resourceType, author, keywords, abstract_th: abstractTh }),
+    );
+
+    // 2) ซ้ำเชิงความหมาย: embedding ใกล้เคียงรายการที่มีอยู่
+    if (!force) {
+      const matches = await findSimilarByEmbedding(embedding, getDuplicateThreshold());
+      if (matches && matches.length > 0) {
+        return NextResponse.json(
+          { success: false, status: 'possible_duplicate', title: titleTh, matches, error: 'อาจซ้ำกับข้อมูลที่มีอยู่แล้ว' },
+          { status: 409 },
+        );
+      }
     }
 
-    // รวมคำสืบค้น
-    const rawKeywords = [
-      row['คำสืบค้น'], row['คำสืบค้น 1'], row['คำสืบค้น 2'], row['คำสืบค้น 3'],
-      row['คำสืบค้น 4'], row['คำสืบค้น 5'], row['คำสืบค้น 6'], row['คำสืบค้น 7'],
-      row['คำสืบค้น 8'], row['คำสืบค้น 9'], row['คำสืบค้น 10']
-    ];
-    const validKeywords = rawKeywords.map(kw => cleanText(kw)).filter(kw => kw !== null && kw !== '');
-    const mergedKeywords = validKeywords.join(', ');
-
-    let authorClean = cleanText(row['ชื่อผู้จัดทำ']);
-    if (authorClean) {
-      authorClean = authorClean.replace(/\s+และ\s+/g, ', ').replace(/\s+and\s+/ig, ', ').replace(/,,/g, ',');
-    }
-
-    const majorClean = cleanText(row['สาขาวิชา']);
-    const abstractThClean = cleanText(row['บทคัดย่อไทย'] || row['บทคัดย่อ (TH)'] || row['สารสังเขป']); 
-    const abstractEnClean = cleanText(row['บทคัดย่อภาษาอังกฤษ'] || row['บทคัดย่อ (EN)'] || row['abstract']);
-    const titleEnClean = cleanText(row['ชื่อวิทยานิพนธ์ ภาษาอังกฤษ'] || row['ชื่อเรื่องภาษาอังกฤษ']);
-    const publishYearClean = cleanText(row['ปีที่พิมพ์'] || row['ปี']);
-    const callNumberClean = cleanText(row['เลขเรียกหนังสือ'] || row['call_number']);
-
-    // แปลง AI Embedding
-    const textToEmbed = `ชื่อเรื่อง: ${titleTh} \nสาขาวิชา/ประเภท: ${majorClean} ${resourceTypeClean}\nผู้แต่ง: ${authorClean} \nคำสืบค้น: ${mergedKeywords} \nบทคัดย่อ: ${abstractThClean}`;
-
-    const embeddingResponse = await openai.embeddings.create({
-      model: 'text-embedding-3-small',
-      input: textToEmbed,
-    });
-    const embedding = embeddingResponse.data[0].embedding;
-
-    // ⭐️ บันทึกลง Supabase ครบทุกช่อง รวมทั้ง AI Summary และ ระเบียบวิธีวิจัย
-    const { data: inserted, error } = await supabase.from('theses').insert({
-      title_th: titleTh, 
-      title_en: titleEnClean,
-      author: authorClean,
-      publish_year: publishYearClean,
-      education_level: cleanText(row['ระดับการศึกษา']),
-      major: majorClean,
-      resource_type: resourceTypeClean,
-      abstract_th: abstractThClean,
-      abstract_en: abstractEnClean,
-      advisor_1: cleanText(row['อาจารย์ที่ปรึกษา 1']),
-      advisor_2: cleanText(row['อาจารย์ที่ปรึกษา 2']),
-      advisor_3: cleanText(row['อาจารย์ที่ปรึกษา 3']),
-      tdc_url: cleanText(row['TDC']),
-      drive_url: cleanText(row['Google Drive']),
-      keywords: mergedKeywords,
-      call_number: callNumberClean,
-      embedding: embedding,
-      // ⭐️ ฟิลด์ระเบียบวิธีวิจัยและ AI
-      ai_summary: cleanText(row['ai_summary']),
-      research_type: cleanText(row['research_type']),
-      sample_size: cleanText(row['sample_size']),
-      instruments: cleanText(row['instruments']),
-      statistics: cleanText(row['statistics']),
-      has_chat: Boolean(row['has_chat'])
-    }).select('id').single();
+    const { data: inserted, error } = await supabase
+      .from('theses')
+      .insert({
+        title_th: titleTh,
+        title_en: pick(row, 'ชื่อวิทยานิพนธ์ ภาษาอังกฤษ', 'ชื่อเรื่องภาษาอังกฤษ'),
+        author,
+        publish_year: pick(row, 'ปีที่พิมพ์', 'ปี'),
+        education_level: resolve('education_level', pick(row, 'ระดับการศึกษา')),
+        major,
+        resource_type: resourceType,
+        abstract_th: abstractTh,
+        abstract_en: pick(row, 'บทคัดย่อภาษาอังกฤษ', 'บทคัดย่อ (EN)', 'abstract'),
+        advisor_1: resolve('advisor', pick(row, 'อาจารย์ที่ปรึกษา 1')),
+        advisor_2: resolve('advisor', pick(row, 'อาจารย์ที่ปรึกษา 2')),
+        advisor_3: resolve('advisor', pick(row, 'อาจารย์ที่ปรึกษา 3')),
+        tdc_url: pick(row, 'TDC'),
+        drive_url: pick(row, 'Google Drive'),
+        keywords,
+        call_number: pick(row, 'เลขเรียกหนังสือ', 'call_number'),
+        embedding,
+        ai_summary: pick(row, 'ai_summary'),
+        research_type: pick(row, 'research_type'),
+        sample_size: pick(row, 'sample_size'),
+        instruments: pick(row, 'instruments'),
+        statistics: pick(row, 'statistics'),
+        has_chat: toBoolean(row['has_chat']),
+      })
+      .select('id')
+      .single();
 
     if (error) {
-       if (error.code === '23505') {
-           throw new Error('ชื่อเรื่องนี้ซ้ำอยู่ในระบบ (ติด Database Unique Constraint)');
-       }
-       throw error;
+      if (error.code === '23505') throw new AppError(409, 'ชื่อเรื่องนี้ซ้ำอยู่ในระบบ (ติด Database Unique Constraint)');
+      throw error;
     }
 
     return NextResponse.json({ success: true, status: 'success', id: inserted?.id, title: titleTh });
-
-  } catch (err: any) {
-    console.error('Import Error:', err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    return handleRouteError(err, 'admin/import');
   }
 }

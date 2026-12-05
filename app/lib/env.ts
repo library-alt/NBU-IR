@@ -1,0 +1,44 @@
+// app/lib/env.ts
+// อ่านค่า Environment Variables จากจุดเดียว และแจ้ง error ที่อ่านเข้าใจได้เมื่อขาดค่าที่จำเป็น
+
+export class MissingEnvError extends Error {
+  constructor(name: string) {
+    super(`ไม่พบค่า Environment Variable: ${name}`);
+    this.name = 'MissingEnvError';
+  }
+}
+
+export function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value || !value.trim()) throw new MissingEnvError(name);
+  return value.trim();
+}
+
+export function optionalEnv(name: string): string | undefined {
+  const value = process.env[name];
+  return value && value.trim() ? value.trim() : undefined;
+}
+
+/** URL หลักของเว็บไซต์ (ไม่มี / ปิดท้าย) */
+export function getSiteUrl(): string {
+  return (optionalEnv('NEXT_PUBLIC_SITE_URL') || 'https://nbu-ir.vercel.app').replace(/\/+$/, '');
+}
+
+/** ค่า threshold (0-1) ของความคล้ายด้วย embedding ที่ถือว่า "อาจซ้ำ" ตอนนำเข้าข้อมูล */
+export function getDuplicateThreshold(): number {
+  const raw = Number(optionalEnv('DUPLICATE_SIMILARITY_THRESHOLD'));
+  return Number.isFinite(raw) && raw > 0 && raw <= 1 ? raw : 0.95;
+}
+
+function numberFromEnv(name: string, fallback: number, min: number, max: number): number {
+  const value = Number(optionalEnv(name));
+  return Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+}
+
+/** ค้นแบบ Semantic: ค่า cosine similarity ขั้นต่ำ (0-1) และจำนวนผลลัพธ์สูงสุด */
+export function getSemanticSearchConfig() {
+  return {
+    minSimilarity: numberFromEnv('SEMANTIC_MIN_SIMILARITY', 0.25, 0, 1),
+    maxResults: Math.round(numberFromEnv('SEMANTIC_MAX_RESULTS', 200, 1, 5000)),
+  };
+}
