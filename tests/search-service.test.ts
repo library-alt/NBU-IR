@@ -69,6 +69,14 @@ describe('runSearch (server-side pagination)', () => {
     expect(res.facets.majors).toEqual([{ val: 'การจัดการ', count: 1250 }, { val: 'การศึกษา', count: 1250 }]);
   });
 
+  it('facet counts of other groups follow the selected filters', async () => {
+    const res = await runSearch(searchRequestSchema.parse({ query: 'เรื่อง', filters: { years: ['2561'] } }));
+    // ไม่กรอง = สาขาละ 1250 → กรองปี 2561 (500 รายการ) เหลือสาขาละ 250
+    expect(res.total).toBe(500);
+    expect(res.facets.majors).toEqual([{ val: 'การจัดการ', count: 250 }, { val: 'การศึกษา', count: 250 }]);
+    expect(res.facets.years).toHaveLength(5);
+  });
+
   it('fetches refine columns only when needed', async () => {
     await runSearch(searchRequestSchema.parse({ query: 'x', refine: [{ text: 'ยาว', field: 'all', operator: 'AND' }] }));
     expect(calls.selects[0]).toContain('abstract_th');
