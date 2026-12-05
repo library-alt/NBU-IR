@@ -1,7 +1,7 @@
 // app/page.tsx
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { useTheme } from "next-themes";
 import { 
@@ -14,6 +14,7 @@ import {
 import { Lang, Thesis } from "./types/thesis";
 import { DICT, getSearchFields, MAJOR_MAPPING } from "./constants";
 import { useSearch } from "./hooks/useSearch";
+import { toDriveDirectDownload, toDrivePreview } from "./utils/drive";
 
 // Components
 import { ThesisCard } from "./components/thesis/ThesisCard";
@@ -22,13 +23,16 @@ import { StatsModal } from "./components/thesis/StatsModal";
 import { AISummaryModal } from "./components/thesis/AISummaryModal";
 import { ThesisChatModal } from "./components/thesis/ThesisChatModal";
 
+const subscribeNoop = () => () => {};
+
 export default function Home() {
   const [lang, setLang] = useState<Lang>('th');
   const t = DICT[lang];
   const SEARCH_FIELDS = getSearchFields(t);
 
   const { theme, setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  // true เฉพาะฝั่งเบราว์เซอร์ (ป้องกัน hydration mismatch ของธีม) โดยไม่ต้อง setState ใน effect
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const [showLangMenu, setShowLangMenu] = useState(false);
   const langMenuRef = useRef<HTMLDivElement>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -46,7 +50,6 @@ export default function Home() {
   const searchData = useSearch(lang);
 
   useEffect(() => { 
-    setMounted(true); 
     searchData.loadRealMajors();
 
     const params = new URLSearchParams(window.location.search);
@@ -61,15 +64,8 @@ export default function Home() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const getDirectDownloadUrl = (url: string) => {
-    if (!url) return "";
-    const matchOpen = url.match(/\/open\?id=([a-zA-Z0-9-_]+)/);
-    if (matchOpen && matchOpen[1]) return `https://drive.google.com/uc?export=download&id=${matchOpen[1]}`;
-    const matchFile = url.match(/\/file\/d\/([a-zA-Z0-9-_]+)\//);
-    if (matchFile && matchFile[1]) return `https://drive.google.com/uc?export=download&id=${matchFile[1]}`;
-    return url;
-  };
-  const getPreviewUrl = (url: string) => url ? url.replace(/\/view(\?usp=sharing)?$/, '/preview') : "";
+  const getDirectDownloadUrl = toDriveDirectDownload;
+  const getPreviewUrl = toDrivePreview;
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -286,6 +282,12 @@ export default function Home() {
         </div>
 
         <div id="results-section" className="w-full pt-2"></div>
+
+        {searchData.searchError && (
+          <div role="alert" className="w-full mb-6 px-5 py-4 rounded-2xl border border-red-200 bg-red-50 text-red-700 text-sm font-semibold dark:bg-red-950/30 dark:border-red-900 dark:text-red-300">
+            {searchData.searchError}
+          </div>
+        )}
 
         {/* Results Header & Tools */}
         {searchData.hasSearched && !searchData.isLoading && searchData.allResults.length > 0 && (

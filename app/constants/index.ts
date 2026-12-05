@@ -1,5 +1,5 @@
 // constants/index.ts
-export const DICT: Record<string, any> = {
+export const DICT = {
   th: {
     recentItems: "ข้อมูลเข้าใหม่ (20 เล่มล่าสุด)",
     searchPlaceholder: "พิมพ์คำค้นหา...",
@@ -233,7 +233,10 @@ export const MAJOR_MAPPING: Record<string, { en: string, order: number }> = {
   "บทความวิจัยการประชุมวิชาการระดับชาติมหาวิทยาลัยนอร์ทกรุงเทพ": { en: "NBU National Conference Research Article", order: 17 }
 };
 
-export const getSearchFields = (t: any) => [
+/** ข้อความในหน้าเว็บของแต่ละภาษา */
+export type Dictionary = (typeof DICT)['th'];
+
+export const getSearchFields = (t: Dictionary) => [
   { value: "all", label: t.fields.all },
   { value: "title", label: t.fields.title },
   { value: "author", label: t.fields.author },

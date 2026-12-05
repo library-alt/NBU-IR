@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Noto_Sans_Thai } from "next/font/google";
+import { Noto_Sans_Thai } from "next/font/google";
 import "./globals.css";
 
 // ⭐️ เปลี่ยนมา Import จากไฟล์ที่เราสร้างใหม่แทน

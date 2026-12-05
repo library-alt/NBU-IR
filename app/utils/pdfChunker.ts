@@ -1,43 +1,58 @@
 // app/utils/pdfChunker.ts
-import * as pdfjsLib from 'pdfjs-dist';
+// อ่านข้อความจาก PDF ฝั่งเบราว์เซอร์ (pdf.js โหลดแบบ dynamic เมื่อใช้งานจริงเท่านั้น)
+import { cleanAndRepairThaiText } from './thaiText';
+
+export { cleanAndRepairThaiText };
 
 export interface ChunkWithMeta {
-  pageNumber: number; // ⭐️ คราวนี้จะเป็นเลขหน้าที่ตรงกับบนกระดาษเป๊ะๆ
+  pageNumber: number; // เลขหน้าที่พิมพ์อยู่บนกระดาษ (ถ้าหาไม่เจอใช้เลขหน้าของไฟล์)
   content: string;
 }
 
-const THAI_WORD_REPAIR: Record<string, string> = {
-  'ลาดับ': 'ลำดับ', 'จานวน': 'จำนวน', 'สาคัญ': 'สำคัญ', 'สาหรับ': 'สำหรับ',
-  'ดาเนิน': 'ดำเนิน', 'กาหนด': 'กำหนด', 'สารอง': 'สำรอง', 'สารวจ': 'สำรวจ',
-  'สาเร็จ': 'สำเร็จ', 'คานวณ': 'คำนวณ', 'ทาการ': 'ทำการ', 'นามา': 'นำมา',
-  'นาไป': 'นำไป', 'ตาบล': 'ตำบล', 'อาเภอ': 'อำเภอ', 'จาแนก': 'จำแนก',
-  'จาลอง': 'จำลอง', 'กาลัง': 'กำลัง', 'จาเป็น': 'จำเป็น', 'ทาให้': 'ทำให้',
-  'ข้อจากัด': 'ข้อจำกัด', 'สม่าเสมอ': 'สม่ำเสมอ', 'ทานาย': 'ทำนาย',
-  'คาถาม': 'คำถาม', 'คาตอบ': 'คำตอบ', 'คาชี้แจง': 'คำชี้แจง', 'คาแนะนา': 'คำแนะนำ',
-  'คานึง': 'คำนึง', 'ตาแหน่ง': 'ตำแหน่ง', 'ลาพัง': 'ลำพัง', 'ลาบาก': 'ลำบาก',
-  'น้า': 'น้ำ', 'ซ้า': 'ซ้ำ', 'ย้า': 'ย้ำ', 'ต่า': 'ต่ำ', 'ย่า': 'ย่ำ'
-};
+type PdfJs = typeof import('pdfjs-dist');
+type PdfDocument = Awaited<ReturnType<PdfJs['getDocument']>['promise']>;
 
-export function cleanAndRepairThaiText(text: string): string {
-  if (!text) return "";
-  let cleaned = text;
-  cleaned = cleaned.replace(/\u0E4D\u0E32/g, 'ำ');
-  cleaned = cleaned.replace(/\u0E4D([\u0E48-\u0E4B])\u0E32/g, '$1ำ'); 
-  cleaned = cleaned.replace(/[\uF700-\uF704]/g, ''); 
-  cleaned = cleaned.replace(/\uF705/g, '่').replace(/\uF706/g, '้').replace(/\uF70A/g, '่').replace(/\uF70B/g, '้');
-  cleaned = cleaned.replace(/([\u0E48-\u0E4C])([\u0E31\u0E34-\u0E37])/g, '$2$1');
-  cleaned = cleaned.replace(/([ก-ฮ])\s+([่-๋ิ-ืุ-ู็์])/g, '$1$2');
-  for (const [broken, fixed] of Object.entries(THAI_WORD_REPAIR)) {
-    cleaned = cleaned.replace(new RegExp(broken, 'g'), fixed);
+let pdfjsPromise: Promise<PdfJs> | null = null;
+
+async function loadPdfJs(): Promise<PdfJs> {
+  if (!pdfjsPromise) {
+    pdfjsPromise = import('pdfjs-dist').then((pdfjs) => {
+      pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
+      return pdfjs;
+    });
   }
-  return cleaned;
+  return pdfjsPromise;
+}
+
+async function openPdf(file: File): Promise<PdfDocument> {
+  const pdfjs = await loadPdfJs();
+  return pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+}
+
+/** ดึงเฉพาะข้อความจาก text items (ข้าม marked content ที่ไม่มีข้อความ) */
+function itemStrings(items: readonly unknown[]): string[] {
+  return items.flatMap((item) =>
+    item && typeof item === 'object' && 'str' in item && typeof (item as { str: unknown }).str === 'string'
+      ? [(item as { str: string }).str]
+      : [],
+  );
+}
+
+/** อ่านข้อความทั้งเล่ม (หรือ maxPages หน้าแรก) พร้อมซ่อมภาษาไทย */
+export async function extractPdfText(file: File, maxPages?: number): Promise<string> {
+  const pdf = await openPdf(file);
+  const last = maxPages ? Math.min(maxPages, pdf.numPages) : pdf.numPages;
+  let text = '';
+  for (let i = 1; i <= last; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += cleanAndRepairThaiText(itemStrings(content.items).join(' ') + '\n');
+  }
+  return text;
 }
 
 export async function extractAndChunkPDF(file: File): Promise<ChunkWithMeta[]> {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
-
-  const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pdf = await openPdf(file);
   const chunks: ChunkWithMeta[] = [];
 
   for (let filePageNum = 1; filePageNum <= pdf.numPages; filePageNum++) {
@@ -49,8 +64,9 @@ export async function extractAndChunkPDF(file: File): Promise<ChunkWithMeta[]> {
     // และจะเป็นตัวเลขโดดๆ (ไม่มีตัวอักษรปน)
     let printedPageNum = filePageNum; // ถ้าหาไม่เจอ ให้ใช้เลขหน้าของ PDF ไปก่อน
     
-    const possiblePageNumbers = textContent.items
-      .map((item: any) => item.str.trim())
+    const strings = itemStrings(textContent.items);
+    const possiblePageNumbers = strings
+      .map((str) => str.trim())
       .filter((str: string) => /^\d+$/.test(str)); // หาเฉพาะตัวเลขล้วนๆ
       
     // ถ้าเจอตัวเลขล้วนๆ ให้สันนิษฐานว่าตัวที่ 1 (หัวกระดาษ) หรือตัวสุดท้าย (ท้ายกระดาษ) คือเลขหน้า
@@ -63,8 +79,7 @@ export async function extractAndChunkPDF(file: File): Promise<ChunkWithMeta[]> {
        else if (lastNum > 0 && lastNum < 1000) printedPageNum = lastNum;
     }
 
-    const rawPageText = textContent.items
-      .map((item: any) => item.str)
+    const rawPageText = strings
       .join(' ')
       .replace(/\s+/g, ' ')
       .trim();

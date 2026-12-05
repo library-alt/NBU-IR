@@ -1,10 +1,11 @@
 // app/components/thesis/ThesisCard.tsx
 import { User, BookOpen, GraduationCap, Calendar, Eye, Download, ExternalLink, FileText, Sparkles, Bot, Bookmark } from "lucide-react";
 import { Thesis } from "../../types/thesis";
+import type { Dictionary } from "../../constants";
 
 interface ThesisCardProps {
   item: Thesis; 
-  t: any; 
+  t: Dictionary;
   searchMode: string;
   onSelect: (item: Thesis) => void;
   onAISummarySelect?: (item: Thesis) => void;

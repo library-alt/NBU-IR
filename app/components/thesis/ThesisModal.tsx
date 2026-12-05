@@ -4,11 +4,12 @@
 import { useState } from "react";
 import { X, Download, ExternalLink, Bookmark, Tag, Share2, Check, FlaskConical } from "lucide-react";
 import { Thesis } from "../../types/thesis";
+import type { Dictionary } from "../../constants";
 
 interface ThesisModalProps {
   thesis: Thesis;
   onClose: () => void;
-  t: any;
+  t: Dictionary;
   onTagClick: (field: string, value: string) => void;
   onTrackStat: (id: string | number, type: 'view' | 'download') => void;
   getPreviewUrl: (url: string) => string;

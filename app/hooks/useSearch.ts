@@ -40,6 +40,7 @@ export function useSearch(lang: 'th' | 'en' | 'ch') {
   const [refineQueries, setRefineQueries] = useState<SearchQuery[]>([{ text: '', field: 'all', operator: 'AND' }]);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [allResults, setAllResults] = useState<Thesis[]>([]);
   const [sortBy, setSortBy] = useState("newest");
@@ -67,7 +68,7 @@ export function useSearch(lang: 'th' | 'en' | 'ch') {
       const res = await fetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ getMajors: true }) });
       const data = await res.json();
       if (data.majors) {
-        const sortedMajors = data.majors.sort((a: any, b: any) => (MAJOR_MAPPING[a.major]?.order ?? 999) - (MAJOR_MAPPING[b.major]?.order ?? 999));
+        const sortedMajors = (data.majors as { major: string; count: number }[]).sort((a, b) => (MAJOR_MAPPING[a.major]?.order ?? 999) - (MAJOR_MAPPING[b.major]?.order ?? 999));
         setDynamicMajors(sortedMajors);
       }
     } catch (e) { console.error("Failed to load real majors:", e); }
@@ -86,6 +87,7 @@ export function useSearch(lang: 'th' | 'en' | 'ch') {
   const fetchRecentItems = async () => {
     handleReset();
     setIsLoading(true);
+    setSearchError(null);
     setHasSearched(true);
     
     try {
@@ -100,17 +102,18 @@ export function useSearch(lang: 'th' | 'en' | 'ch') {
         setAllResults(data.results);
         setItemsPerPage(20); // โชว์ 20 รายการต่อหน้า
       }
-    } catch (error: any) {
-      alert("เกิดข้อผิดพลาดในการดึงข้อมูลใหม่");
+    } catch {
+      setSearchError("เกิดข้อผิดพลาดในการดึงข้อมูลใหม่ กรุณาลองใหม่อีกครั้ง");
     } finally {
       setIsLoading(false);
     }
   };
 
-  const executeSearch = async (searchText: string, field: string, mode: string, extras: any[], isExactMatch: boolean = false) => {
+  const executeSearch = async (searchText: string, field: string, mode: string, extras: SearchQuery[], isExactMatch: boolean = false) => {
     if (!searchText.trim() && extras.length === 0) return;
     
     setIsLoading(true);
+    setSearchError(null);
     setHasSearched(true);
     setShowFilters(false);
 
@@ -126,11 +129,14 @@ export function useSearch(lang: 'th' | 'en' | 'ch') {
         body: JSON.stringify({ query: searchText, searchField: field, mode: mode, extraQueries: extras, isExactMatch: isExactMatch }),
       });
       
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || `HTTP ${res.status}`);
+      }
       const data = await res.json();
       if (data.results) setAllResults(data.results);
-    } catch (error: any) {
-      alert(`ขออภัย เกิดข้อผิดพลาดในการสืบค้นข้อมูล\n\n(Error: ${error.message})`);
+    } catch (error) {
+      setSearchError(`ขออภัย เกิดข้อผิดพลาดในการสืบค้นข้อมูล (${error instanceof Error ? error.message : String(error)})`);
     } finally {
       setIsLoading(false);
     }
@@ -185,7 +191,7 @@ export function useSearch(lang: 'th' | 'en' | 'ch') {
   const applyQuickYear = (yearsBack: number) => { setYearMin(globalMaxYear - yearsBack + 1); setYearMax(globalMaxYear); setSelectedYears([]); };
 
   const filteredAndSortedResults = useMemo(() => {
-    let filtered = allResults.filter(item => {
+    const filtered = allResults.filter(item => {
       const matchResource = selectedResources.length === 0 || selectedResources.includes(item.resource_type!);
       const matchMajor = selectedMajors.length === 0 || selectedMajors.includes((item.major || '').trim().replace(/\s+/g, ' '));
       const matchResearchType = selectedResearchTypes.length === 0 || (item.research_type && selectedResearchTypes.includes(item.research_type));
@@ -224,7 +230,7 @@ export function useSearch(lang: 'th' | 'en' | 'ch') {
           else if (q.field === 'title') fieldMatch = check(item.title_th) || check(item.title_en);
           else if (q.field === 'year') fieldMatch = check(item.publish_year);
           else if (q.field === 'advisor') fieldMatch = check(item.advisor_1) || check(item.advisor_2) || check(item.advisor_3);
-          else fieldMatch = check((item as any)[q.field]);
+          else fieldMatch = check(String((item as unknown as Record<string, unknown>)[q.field] ?? ''));
 
           if (idx === 0) currentMatch = q.operator === 'NOT' ? !fieldMatch : fieldMatch;
           else {
@@ -259,7 +265,7 @@ export function useSearch(lang: 'th' | 'en' | 'ch') {
   return {
     query, setQuery, searchField, setSearchField, searchMode, setSearchMode, showAdvanced, setShowAdvanced,
     extraQueries, setExtraQueries, refineQueries, setRefineQueries,
-    isLoading, hasSearched, sortBy, setSortBy, allResults,
+    isLoading, searchError, hasSearched, sortBy, setSortBy, allResults,
     filteredAndSortedResults, paginatedResults, totalPages, currentPage, setCurrentPage, itemsPerPage, setItemsPerPage,
     showFilters, setShowFilters, availableFilters, globalMinYear, globalMaxYear,
     selectedResources, setSelectedResources, selectedYears, setSelectedYears, selectedAdvisors, setSelectedAdvisors, selectedMajors, setSelectedMajors, 

@@ -1,14 +1,15 @@
 // app/robots.ts
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
+import { getSiteUrl } from './lib/env';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://nbu-ir.vercel.app';
+  const baseUrl = getSiteUrl();
 
   return {
     rules: [
       {
         userAgent: '*',
-        allow: '/',
+        allow: ['/', '/oai', '/pid/'],
         disallow: ['/admin/', '/api/'], // ⭐️ ปิดกั้นไม่ให้บอทเข้าไปยุ่งกับหน้าแอดมินและ API
       },
       {

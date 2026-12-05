@@ -3,10 +3,18 @@
 
 import { useState, useEffect } from "react";
 import { X, BarChart2, Download, Eye, Loader2 } from "lucide-react";
+import type { Dictionary } from "../../constants";
+
+interface TopItem {
+  id: string | number;
+  title_th: string;
+  author?: string | null;
+  total_count?: number;
+}
 
 interface StatsModalProps {
   onClose: () => void;
-  t: any;
+  t: Dictionary;
 }
 
 export function StatsModal({ onClose, t }: StatsModalProps) {
@@ -19,8 +27,8 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
   const [statEndMonth, setStatEndMonth] = useState(d.getMonth() + 1);
   const [statYear, setStatYear] = useState(currentYearBE);
 
-  const [topDownloads, setTopDownloads] = useState<any[]>([]);
-  const [topViews, setTopViews] = useState<any[]>([]);
+  const [topDownloads, setTopDownloads] = useState<TopItem[]>([]);
+  const [topViews, setTopViews] = useState<TopItem[]>([]);
   const [siteVisits, setSiteVisits] = useState(0);
   const [isStatsLoading, setIsStatsLoading] = useState(false);
 

@@ -1,8 +1,9 @@
-// middleware.ts
+// proxy.ts (Next.js 16: เดิมชื่อ middleware.ts)
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { ADMIN_COOKIE } from './app/lib/admin-auth';
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   
   // เช็คเฉพาะ path ที่ขึ้นต้นด้วย /admin
@@ -13,7 +14,7 @@ export function middleware(request: NextRequest) {
     }
 
     // ตรวจสอบ Cookie ว่าล็อกอินหรือยัง
-    const session = request.cookies.get('admin_session');
+    const session = request.cookies.get(ADMIN_COOKIE);
     
     // ถ้าไม่มี Cookie ให้เด้งกลับไปหน้า Login
     if (!session || session.value !== 'true') {

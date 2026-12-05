@@ -1,32 +1,13 @@
 // app/api/admin/summarize/route.ts
+// ให้ AI สรุปงานวิจัยฉบับเต็ม และสกัดระเบียบวิธีวิจัย
 import { NextResponse } from 'next/server';
-import OpenAI from 'openai';
+import { handleRouteError, readJson } from '../../../lib/errors';
+import { completeJson } from '../../../lib/openai';
+import { summarizeRequestSchema } from '../../../lib/validation';
 
-const openai = new OpenAI({ 
-  apiKey: process.env.OPENAI_API_KEY 
-});
+const MAX_CHARS = 100_000;
 
-export async function POST(req: Request) {
-  try {
-    const body = await req.json().catch(() => null);
-
-    if (!body || !body.text) {
-      return NextResponse.json({ error: 'ไม่พบข้อความที่ส่งมาสรุป' }, { status: 400 });
-    }
-
-    if (!process.env.OPENAI_API_KEY) {
-      return NextResponse.json({ error: 'ไม่พบคีย์ OPENAI_API_KEY ในระบบ' }, { status: 500 });
-    }
-
-    const textToSummarize = body.text.slice(0, 100000);
-
-    const response = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      response_format: { type: "json_object" },
-      messages: [
-        { 
-          role: "system", 
-          content: `คุณคือผู้เชี่ยวชาญการประเมินงานวิจัยและอาจารย์ที่ปรึกษาวิทยานิพนธ์ระดับสูง
+const SYSTEM_PROMPT = `คุณคือผู้เชี่ยวชาญการประเมินงานวิจัยและอาจารย์ที่ปรึกษาวิทยานิพนธ์ระดับสูง
 หน้าที่ของคุณคือวิเคราะห์เนื้อหาของวิทยานิพนธ์/งานวิจัยฉบับเต็ม และจัดทำ "บทสรุปสำหรับผู้บริหารและนักวิจัย (Academic Executive Summary)" ที่ละเอียด ลึกซึ้ง ครบถ้วนตามมาตรฐานวิชาการสากล
 
 คำแนะนำในการเขียน summary:
@@ -37,11 +18,9 @@ export async function POST(req: Request) {
   3. 🧩 กรอบแนวคิด ทฤษฎี และตัวแปรที่ศึกษา (ตัวแปรต้น, ตัวแปรตาม หรือสมมติฐาน)
   4. 🛠️ ระเบียบวิธีวิจัยเชิงลึก (ประเภทการวิจัย, ขนาดและวิธีการสุ่มกลุ่มตัวอย่าง, เครื่องมือและการทดสอบคุณภาพเครื่องมือ เช่น IOC/ความเชื่อมั่น, ขั้นตอนการเก็บข้อมูล และสถิติที่ใช้)
   5. 📊 ผลการวิจัยและข้อค้นพบสำคัญ (สรุปคำตอบแยกตามวัตถุประสงค์ทุกข้อ พร้อมระบุนัยสำคัญทางสถิติหรือตัวเลขสำคัญหากมี)
-  6. 💡 ข้อเสนอแนะเชิงประยุกต์และทิศทางวิจัยในอนาคต (แยกข้อเสนอแนะเชิงนโยบาย/การปฏิบัติ และข้อเสนอแนะสำหรับการทำวิจัยครั้งต่อไป)` 
-        },
-        { 
-          role: "user", 
-          content: `จงวิเคราะห์และจัดทำบทสรุปงานวิจัยอย่างละเอียด โดยส่งกลับเป็น JSON ในรูปแบบนี้เท่านั้น:
+  6. 💡 ข้อเสนอแนะเชิงประยุกต์และทิศทางวิจัยในอนาคต (แยกข้อเสนอแนะเชิงนโยบาย/การปฏิบัติ และข้อเสนอแนะสำหรับการทำวิจัยครั้งต่อไป)`;
+
+const userPrompt = (text: string) => `จงวิเคราะห์และจัดทำบทสรุปงานวิจัยอย่างละเอียด โดยส่งกลับเป็น JSON ในรูปแบบนี้เท่านั้น:
 {
   "summary": "เนื้อหาบทสรุปเชิงลึกทั้ง 6 ส่วน (จัดรูปแบบให้อ่านง่าย มีหัวข้อ Emoji ชัดเจน มี bullet points ละเอียดและมีตัวเลขสถิติครบถ้วน)",
   
@@ -56,41 +35,38 @@ export async function POST(req: Request) {
 }
 
 เนื้อหางานวิจัยฉบับเต็ม:
-${textToSummarize}` 
-        }
+${text}`;
+
+/** ทำให้รายการเครื่องมือ/สถิติเป็นคำคั่นด้วยลูกน้ำ (ไม่มีวงเล็บ ไม่มี "และ") */
+function cleanFilters(value: unknown): string {
+  if (typeof value !== 'string' || !value) return '';
+  return value.replace(/\s+และ\s+/g, ', ').replace(/\s+and\s+/gi, ', ').replace(/\([^)]*\)/g, '').replace(/,,/g, ',').trim();
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+export async function POST(req: Request) {
+  try {
+    const { text } = summarizeRequestSchema.parse(await readJson(req));
+    const { data } = await completeJson(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: userPrompt(text.slice(0, MAX_CHARS)) },
       ],
-      temperature: 0.1, // บังคับให้ AI ไม่ต้องมีความคิดสร้างสรรค์ เอาความเป๊ะ 100%
-    });
+      0.1,
+    );
 
-    const rawContent = response.choices[0]?.message?.content || '{}';
-    let parsedData: any = {};
-    try {
-      parsedData = JSON.parse(rawContent);
-    } catch (e) {
-      console.error("JSON Parse Error");
-    }
-
-    const cleanFilters = (text: string) => {
-      if (!text) return '';
-      return text.replace(/\s+และ\s+/g, ', ').replace(/\s+and\s+/ig, ', ').replace(/\([^)]*\)/g, '').replace(/,,/g, ',').trim();
-    };
-
-    return NextResponse.json({ 
-      success: true, 
-      summary: parsedData.summary || '',
+    return NextResponse.json({
+      success: true,
+      summary: str(data.summary),
       methodology: {
-        // AI จะส่งมาเฉพาะ 'การวิจัยเชิงปริมาณ', 'การวิจัยเชิงคุณภาพ', 'การวิจัยแบบผสมผสาน', 'การวิจัยและพัฒนา (R&D)'
-        research_type: parsedData.research_type || '', 
-        sample_size: parsedData.sample_size || '',
-        instruments: cleanFilters(parsedData.filter_instruments || parsedData.instruments),
-        statistics: cleanFilters(parsedData.filter_statistics || parsedData.statistics),
-      }
+        research_type: str(data.research_type),
+        sample_size: str(data.sample_size),
+        instruments: cleanFilters(data.filter_instruments || data.instruments),
+        statistics: cleanFilters(data.filter_statistics || data.statistics),
+      },
     });
-
-  } catch (error: any) {
-    console.error('Server Summarize Error:', error);
-    return NextResponse.json({ 
-      error: error.message || 'เกิดข้อผิดพลาดในการเชื่อมต่อ OpenAI' 
-    }, { status: 500 });
+  } catch (err) {
+    return handleRouteError(err, 'admin/summarize');
   }
 }
