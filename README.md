@@ -34,6 +34,7 @@ npm run dev
 2. `20261205000002_authority_control.sql` — ตาราง `authority_variants` และ RPC `authority_value_counts`, `authority_merge`
 3. `20261205000003_duplicate_detection.sql` — HNSW index บน embedding, ตาราง `duplicate_dismissals`, RPC `find_similar_theses`, `find_duplicate_candidates`
 4. `20261205000004_search_and_stats.sql` — trigram index (`pg_trgm`) สำหรับการค้นหา, RPC `increment_thesis_stat` (นับยอดวิว/ดาวน์โหลดแบบ atomic) และ `thesis_import_stats` (สถิติแอดมินด้วย GROUP BY)
+5. `20261205000005_compact_thesis_chunks.sql` — ลดพื้นที่ข้อมูล Chat AI: ลบ ivfflat index ของ `thesis_chunks`, เปลี่ยน embedding เป็น `halfvec(512)`, เพิ่มคอลัมน์ `chapter` / `is_summary` และปรับ `hybrid_search_thesis_chunks` (ต้องใช้ pgvector ≥ 0.7)
 
 > หมายเหตุ: schema เดิม (`theses`, `thesis_chunks`, `usage_logs`, RPC `match_theses`, `hybrid_search_thesis_chunks`, `get_top_stats_by_date`, view `view_major_counts`) ยังไม่มีไฟล์ SQL ใน repo ควร export จาก Supabase มาเก็บไว้
 
@@ -47,6 +48,15 @@ npm run dev
 แล้วตอบกลับเฉพาะรายการในหน้านั้น พร้อม `total`, `totalPages` และจำนวนของแต่ละตัวกรอง (`facets`)
 เซิร์ฟเวอร์ดึงเฉพาะคอลัมน์ที่ใช้กรอง (ไม่มีบทคัดย่อ/embedding) แล้วค่อยดึงข้อมูลเต็มเฉพาะหน้าที่แสดง
 โหมด Semantic แคช embedding ของคำค้นไว้ เปลี่ยนหน้า/ตัวกรองจึงไม่เรียก OpenAI ซ้ำ
+
+### Chat AI (ถาม-ตอบกับงานวิจัย)
+
+ในหน้าแก้ไขรายการ กด "เตรียมไฟล์สำหรับ Chat AI" แล้วเลือก PDF **ทั้งเล่ม** ระบบจะ
+- แยกบทอัตโนมัติจากหัวข้อ "บทที่ N" / "CHAPTER N" และข้ามส่วนหน้า (ปก บทคัดย่อ สารบัญ) กับส่วนท้าย (บรรณานุกรม ภาคผนวก)
+- ตัดหัวกระดาษ/ท้ายกระดาษที่ซ้ำทุกหน้า และต่อข้อความภาษาไทยโดยไม่แทรกช่องว่างกลางคำ
+- ให้เลือกแต่ละบทว่าจะ "เก็บเต็ม", "AI สรุป" (ค่าเริ่มต้นของบทที่ 2) หรือ "ข้าม" พร้อมประมาณจำนวนชิ้นและพื้นที่
+
+แต่ละชิ้นเก็บข้อความ ≤ 800 ตัวอักษร + embedding 512 มิติแบบ `halfvec` (ราว 3–4 KB ต่อชิ้น)
 
 ### สถิติการใช้งาน
 

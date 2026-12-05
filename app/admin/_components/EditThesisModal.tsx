@@ -7,8 +7,9 @@ import { Bookmark, Copy, Link2, Loader2, Minus, Plus, Save, SearchCheck, X } fro
 import { EDUCATION_LEVELS, MAJOR_FILTER_OPTIONS, RESOURCE_TYPES } from "../../constants/catalog";
 import { useToast } from "../../components/ui/Toaster";
 import type { DuplicateCandidate, Thesis } from "../../types/thesis";
-import { extractAndChunkPDF, extractPdfText } from "../../utils/pdfChunker";
+import { extractPdfText } from "../../utils/pdfChunker";
 import { errorMessage, fetchJson } from "../../utils/http";
+import { ChatIndexPanel } from "./ChatIndexPanel";
 import { ComboInput } from "./ComboInput";
 import { PossibleDuplicates } from "./PossibleDuplicates";
 
@@ -24,7 +25,6 @@ interface SummarizeResponse {
 }
 
 const MAX_SUMMARY_CHARS = 100_000;
-const CHUNK_BATCH_SIZE = 15;
 const inputClass = "w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500 bg-white";
 const smallInputClass = "w-full p-2.5 bg-white border rounded-xl text-sm";
 
@@ -90,30 +90,6 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
       toast.error(`การประมวลผลล้มเหลว: ${errorMessage(err)}`);
     } finally {
       setIsSummarizing(false);
-      e.target.value = "";
-    }
-  };
-
-  const handleIndexForChat = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setIsIndexing(true);
-    try {
-      const chunks = await extractAndChunkPDF(file);
-      if (chunks.length === 0) throw new Error("ไม่พบข้อความในไฟล์ PDF");
-      await fetchJson(`/api/admin/index-chunks?thesisId=${encodeURIComponent(String(item.id))}`, { method: "DELETE" });
-      for (let start = 0; start < chunks.length; start += CHUNK_BATCH_SIZE) {
-        await fetchJson("/api/admin/index-chunks", {
-          method: "POST",
-          json: { thesisId: item.id, chunks: chunks.slice(start, start + CHUNK_BATCH_SIZE), startIndex: start },
-        });
-      }
-      set("has_chat", true);
-      toast.success(`เตรียมข้อมูลสำหรับแชทสำเร็จ (${chunks.length} ส่วน)`);
-    } catch (err) {
-      toast.error(`ประมวลผลล้มเหลว: ${errorMessage(err)}`);
-    } finally {
-      setIsIndexing(false);
       e.target.value = "";
     }
   };
@@ -219,18 +195,21 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
             <div><label className="block text-sm font-bold mb-1">บทคัดย่อ (EN)</label><textarea value={form.abstract_en || ""} onChange={(e) => set("abstract_en", e.target.value)} className={`${inputClass} h-24`} /></div>
 
             <div className="p-5 border-2 border-indigo-100 bg-indigo-50/50 rounded-2xl space-y-3">
-              <div className="flex flex-wrap justify-between items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <label className="block text-sm font-bold text-indigo-800">✨ AI สรุปเนื้อหา (AI Summary)</label>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="ml-auto flex flex-wrap items-center gap-2">
                   <input type="file" accept="application/pdf" id="pdf-upload" onChange={handleSummarize} className="hidden" />
                   <label htmlFor="pdf-upload" className="cursor-pointer bg-white border border-indigo-200 text-indigo-600 hover:bg-indigo-100 font-bold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 transition-colors shadow-sm">
                     {isSummarizing ? <Loader2 className="w-4 h-4 animate-spin" /> : "📄 อัปโหลด PDF ให้ AI สรุป"}
                   </label>
-                  <input type="file" accept="application/pdf" id="pdf-chat-index" onChange={handleIndexForChat} className="hidden" />
-                  <label htmlFor="pdf-chat-index" className="cursor-pointer bg-purple-600 hover:bg-purple-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 transition-colors shadow-sm">
-                    {isIndexing ? <Loader2 className="w-4 h-4 animate-spin" /> : form.has_chat ? "⚡ สร้างข้อมูล Chat AI ใหม่" : "⚡ เตรียมไฟล์สำหรับ Chat AI"}
-                  </label>
                 </div>
+                <ChatIndexPanel
+                  thesisId={item.id}
+                  hasChat={Boolean(form.has_chat)}
+                  disabled={isSaving || isSummarizing}
+                  onBusyChange={setIsIndexing}
+                  onIndexed={(count) => { set("has_chat", true); toast.success(`เตรียมข้อมูลสำหรับแชทสำเร็จ (${count} ส่วน)`); }}
+                />
               </div>
               <textarea
                 value={form.ai_summary || ""}

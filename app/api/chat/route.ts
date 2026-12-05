@@ -36,6 +36,13 @@ interface ThesisMeta {
 interface MatchedChunk {
   page_number: number;
   content: string;
+  chapter?: number | null;
+  is_summary?: boolean;
+}
+
+function chunkLabel(c: MatchedChunk): string {
+  const chapter = c.chapter ? `บทที่ ${c.chapter} ` : '';
+  return c.is_summary ? `[สรุป${chapter}โดย AI (เริ่มหน้า ${c.page_number})]` : `[ข้อมูลจาก${chapter}หน้า ${c.page_number}]`;
 }
 
 function overview(meta: ThesisMeta | null): string {
@@ -67,14 +74,16 @@ export async function POST(req: Request) {
     const cleanQuestion = question.replace(EMOJI_RE, '').trim() || question;
     const questionEmbedding = await embedText(cleanQuestion, CHUNK_EMBEDDING_DIMENSIONS);
 
-    const { data: chunkData } = await supabase.rpc('hybrid_search_thesis_chunks', {
+    const { data: chunkData, error: chunkError } = await supabase.rpc('hybrid_search_thesis_chunks', {
       target_thesis_id: thesisId,
       query_text: cleanQuestion,
       query_embedding: questionEmbedding,
       match_count: 8,
     });
+    // ค้นชิ้นเนื้อหาไม่สำเร็จ: ยังตอบได้จากบทคัดย่อ/บทสรุป แต่บันทึกไว้ให้ผู้ดูแลเห็น
+    if (chunkError) console.error('[chat] hybrid_search_thesis_chunks:', chunkError);
     const chunks = (chunkData || []) as MatchedChunk[];
-    const chunkContext = chunks.map((c) => `[ข้อมูลจากหน้า ${c.page_number}]:\n${c.content}`).join('\n\n---\n\n');
+    const chunkContext = chunks.map((c) => `${chunkLabel(c)}:\n${c.content}`).join('\n\n---\n\n');
     const totalContext = `${overview(meta as ThesisMeta | null)}\n\n====================\n[เนื้อหาเจาะลึกจากหน้าต่างๆ ในเล่ม]:\n${chunkContext}`;
 
     const { raw, data } = await completeJson(
@@ -93,7 +102,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       answer,
       suggestedQuestions: suggested.length > 0 ? suggested : DEFAULT_SUGGESTIONS,
-      sources: chunks.map((c) => ({ page: c.page_number, content: c.content })),
+      sources: chunks.map((c) => ({ page: c.page_number, content: c.content, chapter: c.chapter ?? null, isSummary: c.is_summary ?? false })),
     });
   } catch (err) {
     return handleRouteError(err, 'chat');

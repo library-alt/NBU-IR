@@ -1,7 +1,7 @@
 // app/api/admin/index-chunks/route.ts
 // เตรียมข้อมูลสำหรับ Chat AI: แบ่งเนื้อหา PDF เป็นชิ้น → สร้าง embedding → บันทึกลง thesis_chunks
 import { NextResponse } from 'next/server';
-import { handleRouteError, readJson } from '../../../lib/errors';
+import { AppError, handleRouteError, readJson } from '../../../lib/errors';
 import { CHUNK_EMBEDDING_DIMENSIONS, embedTexts } from '../../../lib/openai';
 import { getAdminSupabase } from '../../../lib/supabase';
 import { idSchema, indexChunksRequestSchema } from '../../../lib/validation';
@@ -32,10 +32,18 @@ export async function POST(req: Request) {
         page_number: chunk.pageNumber,
         chunk_index: startIndex + index,
         content: chunk.content,
-        embedding: embeddings[index],
+        // ส่งเป็นข้อความ "[...]" ให้ฐานข้อมูลแปลงเป็น vector/halfvec เอง
+        embedding: JSON.stringify(embeddings[index]),
+        chapter: chunk.chapter ?? null,
+        is_summary: chunk.isSummary ?? false,
       })),
     );
-    if (error) throw error;
+    if (error) {
+      if (error.code === 'PGRST204' || error.code === '42703') {
+        throw new AppError(500, 'ฐานข้อมูลยังไม่มีคอลัมน์ chapter / is_summary — กรุณารัน migration 20261205000005');
+      }
+      throw error;
+    }
 
     await supabase.from('theses').update({ has_chat: true }).eq('id', thesisId);
     return NextResponse.json({ success: true, count: chunks.length });

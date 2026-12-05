@@ -85,7 +85,14 @@ export const indexChunksRequestSchema = z.object({
   thesisId: idSchema,
   startIndex: z.number().int().nonnegative().optional().default(0),
   chunks: z
-    .array(z.object({ pageNumber: z.number().int(), content: z.string().min(1).max(20000) }))
+    .array(
+      z.object({
+        pageNumber: z.number().int(),
+        content: z.string().min(1).max(20000),
+        chapter: z.number().int().min(0).max(50).nullable().optional(),
+        isSummary: z.boolean().optional(),
+      }),
+    )
     .min(1, 'ข้อมูลไม่ครบถ้วน')
     .max(100),
 });
@@ -117,3 +124,12 @@ export const duplicateScanSchema = z.object({
 });
 
 export const duplicateDismissSchema = z.object({ idA: idSchema, idB: idSchema, note: z.string().max(500).optional() });
+
+/** ให้ AI สรุปเนื้อหา 1 บท (เช่น บทที่ 2) เพื่อเก็บเป็นข้อมูลแชทแบบประหยัดพื้นที่ */
+export const summarizeChapterSchema = z.object({
+  /** ชื่อส่วน เช่น "บทที่ 2" */
+  label: z.string().trim().min(1).max(100),
+  /** ข้อความหัวบท (บรรทัดแรกๆ ของบท) */
+  title: z.string().max(500).optional(),
+  text: z.string().trim().min(200, 'เนื้อหาบทนี้สั้นเกินไป').max(400_000),
+});
