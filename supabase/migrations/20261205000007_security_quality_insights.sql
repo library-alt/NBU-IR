@@ -220,6 +220,17 @@ grant execute on function public.search_log_summary(integer, integer) to service
 -- ---------------------------------------------------------------------------
 -- 5) Authority Control: เพิ่ม research_type
 -- ---------------------------------------------------------------------------
+-- ถ้ายังไม่ได้รัน migration 20261205000002 ให้สร้างตารางที่นี่เลย (โครงสร้างเดียวกัน)
+create table if not exists public.authority_variants (
+  id bigint generated always as identity primary key,
+  field text not null,
+  variant text not null,
+  preferred text not null,
+  created_at timestamptz not null default now(),
+  unique (field, variant)
+);
+alter table public.authority_variants enable row level security;
+
 do $$
 declare
   con text;
