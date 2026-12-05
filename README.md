@@ -19,12 +19,21 @@ npm run dev
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ (ฝั่งแอดมิน) | service role key ใช้เฉพาะบนเซิร์ฟเวอร์ — **ห้ามตั้งชื่อขึ้นต้นด้วย `NEXT_PUBLIC_`** ถ้าไม่ตั้ง ระบบจะ fallback ไปใช้ anon key (ฟีเจอร์ authority / ตรวจข้อมูลซ้ำจะใช้ไม่ได้) |
 | `OPENAI_API_KEY` | ✅ | ใช้สร้าง embedding, สรุปบทคัดย่อ, แชท |
 | `ADMIN_PASSWORD` | ✅ | รหัสผ่านเข้าหน้าแอดมิน |
+| `ADMIN_SESSION_SECRET` | แนะนำ | กุญแจเซ็น cookie ของแอดมิน (ข้อความสุ่มยาว ≥ 32 ตัวอักษร) ถ้าไม่ตั้งจะสร้างจาก `ADMIN_PASSWORD` — เปลี่ยนค่านี้ = บังคับออกจากระบบทุกเครื่อง |
 | `NEXT_PUBLIC_SITE_URL` | แนะนำ | URL หลักของเว็บ (ใช้ใน sitemap, PID, OAI-PMH) ค่าเริ่มต้น `https://nbu-ir.vercel.app` |
 | `OAI_ADMIN_EMAIL` | – | อีเมลผู้ดูแลใน OAI-PMH `Identify` |
 | `OAI_REPOSITORY_IDENTIFIER` | – | ส่วน `repositoryIdentifier` ของ OAI identifier (ค่าเริ่มต้น = hostname ของเว็บ) |
 | `DUPLICATE_SIMILARITY_THRESHOLD` | – | ค่า similarity ที่ถือว่าอาจซ้ำตอนนำเข้า (ค่าเริ่มต้น `0.95`) |
 | `SEMANTIC_MIN_SIMILARITY` | – | ค้นแบบ Semantic: similarity ขั้นต่ำที่แสดง (ค่าเริ่มต้น `0.25`) |
 | `SEMANTIC_MAX_RESULTS` | – | ค้นแบบ Semantic: จำนวนผลลัพธ์สูงสุด (ค่าเริ่มต้น `200`) |
+| `HYBRID_MIN_SIMILARITY` | – | ค้นแบบผสม: similarity ขั้นต่ำของผลจากความหมายที่นำมารวม (ค่าเริ่มต้น `0.3`) |
+| `HYBRID_SEMANTIC_LIMIT` | – | ค้นแบบผสม: จำนวนผลจากความหมายสูงสุดที่นำมารวม (ค่าเริ่มต้น `50`) |
+| `COHERE_API_KEY` | – | ใช้ Cohere Rerank จัดลำดับผลค้นหา/ชิ้นเนื้อหาของ Chat AI (แม่นและเร็วที่สุด) |
+| `RERANK_PROVIDER` | – | `cohere` / `openai` / `none` (ค่าเริ่มต้น: `cohere` ถ้ามีคีย์ ไม่งั้น `openai`) |
+| `COHERE_RERANK_MODEL` | – | ค่าเริ่มต้น `rerank-v3.5` (รองรับภาษาไทย) |
+| `SEARCH_RERANK` | – | `1`/`0` เปิด/ปิด rerank ผลค้นหา 30 อันดับแรก (ค่าเริ่มต้น: เปิดเมื่อใช้ Cohere) |
+| `RATE_LIMIT_SALT` | – | เกลือสำหรับ hash IP ในระบบจำกัดคำขอ (ค่าเริ่มต้นใช้ `ADMIN_SESSION_SECRET`) |
+| `RATE_LIMIT_DISABLED` | – | `1` = ปิดการจำกัดคำขอ (ใช้ตอนทดสอบเท่านั้น) |
 
 > `next build` ทำงานได้แม้ไม่มี env — client ของ Supabase/OpenAI ถูกสร้างตอนใช้งานจริงเท่านั้น
 
@@ -38,6 +47,7 @@ npm run dev
 4. `20261205000004_search_and_stats.sql` — trigram index (`pg_trgm`) สำหรับการค้นหา, RPC `increment_thesis_stat` (นับยอดวิว/ดาวน์โหลดแบบ atomic) และ `thesis_import_stats` (สถิติแอดมินด้วย GROUP BY)
 5. `20261205000005_compact_thesis_chunks.sql` — ลดพื้นที่ข้อมูล Chat AI: ลบ ivfflat index ของ `thesis_chunks`, เปลี่ยน embedding เป็น `halfvec(512)`, เพิ่มคอลัมน์ `chapter` / `is_summary` และปรับ `hybrid_search_thesis_chunks` (ต้องใช้ pgvector ≥ 0.7)
 6. `20261205000006_search_relevance.sql` — RPC `match_thesis_ids` (ค้นแบบ Semantic คืนเฉพาะ id + similarity) และ trigram index บนบทคัดย่อ
+7. `20261205000007_security_quality_insights.sql` — RPC `rate_limit_hit` (จำกัดคำขอร่วมกันทุกเซิร์ฟเวอร์), ตาราง `search_logs` + RPC `log_search` / `search_suggestions` / `search_log_summary`, เพิ่ม "ประเภทการวิจัย" ใน Authority control และแปลงปีที่พิมพ์ ค.ศ. → พ.ศ. (เช่น `2020` → `2563`)
 
 > หมายเหตุ: schema เดิม (`theses`, `thesis_chunks`, `usage_logs`, RPC `match_theses`, `hybrid_search_thesis_chunks`, `get_top_stats_by_date`, view `view_major_counts`) ยังไม่มีไฟล์ SQL ใน repo ควร export จาก Supabase มาเก็บไว้
 
@@ -53,7 +63,18 @@ npm run dev
 โหมด Semantic แคช embedding ของคำค้นไว้ เปลี่ยนหน้า/ตัวกรองจึงไม่เรียก OpenAI ซ้ำ
 - โหมด Keyword เรียงตาม "ตรงที่สุด" เป็นค่าเริ่มต้น (พบในชื่อเรื่อง > คำสำคัญ > ผู้แต่ง/อาจารย์ > สาขา) และช่อง "ทุกเขตข้อมูล" ค้นในบทคัดย่อด้วย
 - ไฮไลต์คำค้นบนการ์ด ถ้าคำค้นอยู่แค่ในบทคัดย่อจะแสดงข้อความช่วงที่พบ
-- เงื่อนไขการค้นหาและเลขหน้าอยู่ใน URL (`?q=...&field=...&mode=semantic&page=2`) แชร์ลิงก์/กดย้อนกลับได้ (ตัวกรองด้านข้างยังไม่เก็บใน URL)
+- เงื่อนไขการค้นหาและเลขหน้าอยู่ใน URL (`?q=...&field=...&mode=hybrid&page=2`) แชร์ลิงก์/กดย้อนกลับได้ (ตัวกรองด้านข้างยังไม่เก็บใน URL)
+- ตัวเลขของตัวกรองนับตามตัวกรองที่เลือกในกลุ่มอื่น (disjunctive faceting) ตัวเลือกที่ไม่เกี่ยวข้องจะหายไป
+
+**โหมดผสม (Hybrid, ค่าเริ่มต้น)** ค้นด้วยคำค้นและความหมายพร้อมกัน แล้วรวมลำดับด้วย Reciprocal Rank Fusion
+รายการที่ติดอันดับดีทั้งสองแบบจะขึ้นก่อน และยังเจองานที่ใช้คำต่างกันแต่ความหมายเดียวกัน
+ใช้ได้กับช่อง "ทุกเขตข้อมูล" แบบไม่มีเงื่อนไขขั้นสูง (นอกนั้นใช้ Keyword อัตโนมัติ) ถ้า OpenAI ใช้ไม่ได้จะได้ผลคำค้นตามปกติ
+
+**Reranker** (ตั้ง `COHERE_API_KEY`) จัดลำดับผลค้นหา 30 อันดับแรกของโหมดผสม/Semantic ใหม่ตามความเกี่ยวข้องจริง
+
+**Autocomplete** (`GET /api/suggest?q=`) แนะนำจากคำค้นยอดนิยม (ต้องมีคนค้น ≥ 2 ครั้ง), คำสืบค้น, ชื่อเรื่อง, สาขา, อาจารย์ที่ปรึกษา และผู้แต่ง
+
+**ประวัติคำค้น** บันทึกคำค้น 1 ครั้งต่อการกดค้นหา (ไม่เก็บ IP/ข้อมูลผู้ใช้ ลบอัตโนมัติหลัง 1 ปี) ดูสรุปที่ `/admin/search-insights`: คำค้นยอดนิยม และคำค้นที่ไม่พบผลลัพธ์
 
 ### Chat AI (ถาม-ตอบกับงานวิจัย)
 
@@ -63,6 +84,8 @@ npm run dev
 - ให้เลือกแต่ละบทว่าจะ "เก็บเต็ม", "AI สรุป" (ค่าเริ่มต้นของบทที่ 2) หรือ "ข้าม" พร้อมประมาณจำนวนชิ้นและพื้นที่
 
 แต่ละชิ้นเก็บข้อความ ≤ 800 ตัวอักษร + embedding 512 มิติแบบ `halfvec` (ราว 3–4 KB ต่อชิ้น)
+
+ตอนถาม: ค้น 20 ชิ้นที่เกี่ยวข้อง → reranker เลือก 8 ชิ้นที่ตรงที่สุด → AI ตอบแบบ streaming (ทยอยแสดงทีละส่วน, NDJSON) พร้อมปุ่ม [หน้า X] เปิดดูข้อความต้นฉบับ
 
 ### สถิติการใช้งาน
 
@@ -86,9 +109,21 @@ npm run dev
 ทุกรายการได้รหัสถาวร `NBU-IR-000123` (กำหนดโดย trigger, แก้ไขไม่ได้) และลิงก์ถาวร `/pid/NBU-IR-000123` ที่ redirect (308) ไปหน้ารายการ
 ถ้ารายการถูกลบ ลิงก์ถาวรจะแสดงหน้า "ถูกถอนออก" แทน 404 — รองรับ DOI (กรอกในหน้าแก้ไข) และแสดงใน meta `citation_doi` / OAI
 
+### ความปลอดภัย
+
+- แอดมินใช้ cookie ที่มีลายเซ็น HMAC-SHA256 + วันหมดอายุ (8 ชั่วโมง) ปลอมหรือแก้ไขไม่ได้
+- `proxy.ts` ตรวจทั้งหน้า `/admin/*` และ API `/api/admin/*` และทุก route ใต้ `/api/admin` เรียก `assertAdmin` ซ้ำ (มีเทสต์บังคับ)
+- จำกัดการเดารหัสผ่าน 5 ครั้ง / 15 นาที, Chat AI 20 คำถาม / 10 นาที, ค้นหาด้วย AI 40 ครั้ง / นาที ต่อ IP
+- security headers (HSTS, nosniff, Referrer-Policy, ห้ามฝังหน้าแอดมินใน iframe)
+
+### Google Scholar
+
+หน้า `/thesis/[id]` มี meta `citation_*` (ปี ค.ศ., ผู้แต่ง 1 tag ต่อคน, สถาบัน, PDF, DOI), Dublin Core และ JSON-LD (`Thesis` / `ScholarlyArticle`)
+ข้อจำกัด: Google Scholar ชอบไฟล์ PDF ที่อยู่บนโดเมนเดียวกับหน้าเว็บ — ลิงก์ Google Drive อาจไม่ถูกดึงเนื้อหาเต็ม (ส่วน metadata ยังถูกจัดทำดัชนีได้)
+
 ### Authority control — `/admin/authority`
 
-รวมชื่อผู้แต่ง/อาจารย์ที่ปรึกษา/สาขา/คำสำคัญที่สะกดต่างกันให้เป็นรูปแบบมาตรฐาน
+รวมค่าที่สะกดต่างกันให้เป็นรูปแบบมาตรฐาน: สาขาวิชา, อาจารย์ที่ปรึกษา, ประเภททรัพยากร, ระดับการศึกษา และประเภทการวิจัย
 - ระบบจัดกลุ่มค่าที่คล้ายกัน (ตัดคำนำหน้า เช่น ดร., ผศ., นาย, Dr. แล้วเทียบด้วย Dice + Levenshtein)
 - กดรวม → แก้ไขข้อมูลเดิมทั้งหมด และบันทึกเป็นกฎ เพื่อแปลงค่าอัตโนมัติตอนนำเข้า/แก้ไขในอนาคต
 

@@ -2,13 +2,14 @@
 // การทำให้ชื่อ/ค่าหัวเรื่องเป็นมาตรฐาน (Authority Control) — ฟังก์ชันล้วน ไม่มี I/O
 import type { AuthorityField } from '../../types/thesis';
 
-export const AUTHORITY_FIELDS: AuthorityField[] = ['major', 'advisor', 'resource_type', 'education_level'];
+export const AUTHORITY_FIELDS: AuthorityField[] = ['major', 'advisor', 'resource_type', 'education_level', 'research_type'];
 
 export const AUTHORITY_FIELD_LABELS: Record<AuthorityField, string> = {
   major: 'สาขาวิชา',
   advisor: 'อาจารย์ที่ปรึกษา',
   resource_type: 'ประเภททรัพยากร',
   education_level: 'ระดับการศึกษา',
+  research_type: 'ประเภทการวิจัย',
 };
 
 /** คอลัมน์ในตาราง theses ที่แต่ละ field ครอบคลุม */
@@ -17,6 +18,7 @@ export const AUTHORITY_COLUMNS: Record<AuthorityField, string[]> = {
   advisor: ['advisor_1', 'advisor_2', 'advisor_3'],
   resource_type: ['resource_type'],
   education_level: ['education_level'],
+  research_type: ['research_type'],
 };
 
 const THAI_ACADEMIC_TITLES = [

@@ -46,6 +46,8 @@ export const searchRequestSchema = z.object({
   sortBy: z.enum(SORT_OPTIONS).catch('relevance').optional().default('relevance'),
   page: z.coerce.number().int().min(1).max(100000).catch(1).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).catch(10).optional().default(10),
+  /** รหัสการค้นหา 1 ครั้ง (ใช้บันทึกประวัติคำค้นครั้งเดียว แม้เปลี่ยนตัวกรอง/หน้า) */
+  searchId: z.string().uuid().optional().catch(undefined),
 });
 
 export const trackStatSchema = z.object({
@@ -104,7 +106,7 @@ export const statsRangeSchema = z.object({
   endMonth: z.coerce.number().int().min(1).max(12).optional(),
 });
 
-export const authorityFieldSchema = z.enum(['major', 'advisor', 'resource_type', 'education_level']);
+export const authorityFieldSchema = z.enum(['major', 'advisor', 'resource_type', 'education_level', 'research_type']);
 
 export const authorityMergeSchema = z.object({
   field: authorityFieldSchema,

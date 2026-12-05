@@ -22,6 +22,10 @@ import { ThesisModal } from "./components/thesis/ThesisModal";
 import { StatsModal } from "./components/thesis/StatsModal";
 import { AISummaryModal } from "./components/thesis/AISummaryModal";
 import { ThesisChatModal } from "./components/thesis/ThesisChatModal";
+import { SearchSuggestInput, type Suggestion } from "./components/ui/SearchSuggest";
+
+/** เลือกคำแนะนำประเภทไหน ค้นในเขตข้อมูลไหน */
+const SUGGESTION_FIELD: Partial<Record<Suggestion["kind"], string>> = { advisor: "advisor", author: "author", major: "major" };
 
 const subscribeNoop = () => () => {};
 
@@ -70,6 +74,12 @@ export default function Home() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     searchData.executeSearch(searchData.query, searchData.searchField, searchData.searchMode, searchData.showAdvanced ? searchData.extraQueries : [], false);
+  };
+
+  const handleSuggestionPick = (s: Suggestion) => {
+    const field = SUGGESTION_FIELD[s.kind] ?? searchData.searchField;
+    searchData.setQuery(s.text); searchData.setSearchField(field);
+    searchData.executeSearch(s.text, field, searchData.searchMode, searchData.showAdvanced ? searchData.extraQueries : [], false);
   };
 
   const handleTagClick = (field: string, value: string, scrollToTop: boolean = true) => {
@@ -160,7 +170,7 @@ export default function Home() {
             <form onSubmit={handleSearch} className="relative z-10 flex flex-col w-full bg-white border-2 border-indigo-100 dark:bg-slate-900 dark:border-slate-700 rounded-3xl shadow-xl transition-all focus-within:border-indigo-400">
               <div className="flex flex-col sm:flex-row p-3 gap-3 w-full">
                 <div className="order-1 sm:order-2 flex-1 relative w-full">
-                  <input type="text" value={searchData.query} onChange={e => searchData.setQuery(e.target.value)} placeholder={t.searchPlaceholder} className="bg-transparent outline-none w-full px-4 py-3 sm:py-2 transition-colors text-slate-900 dark:text-white" />
+                  <SearchSuggestInput value={searchData.query} onChange={searchData.setQuery} onPick={handleSuggestionPick} lang={lang} placeholder={t.searchPlaceholder} className="bg-transparent outline-none w-full px-4 py-3 sm:py-2 transition-colors text-slate-900 dark:text-white" />
                 </div>
                 
                 <div className="order-2 sm:order-1 flex items-center gap-2 w-full sm:w-auto">
@@ -176,7 +186,7 @@ export default function Home() {
                 <div className="order-3 flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto sm:border-l sm:pl-3 border-gray-300 dark:border-slate-700">
                   <div className="relative flex-1 sm:flex-none">
                     <select value={searchData.searchMode} onChange={e => { searchData.setSearchMode(e.target.value); if(e.target.value === "Semantic") searchData.setShowAdvanced(false); }} disabled={searchData.showAdvanced} className={`w-full appearance-none outline-none pr-8 pl-3 py-3 sm:py-2.5 text-sm font-bold rounded-xl cursor-pointer ${searchData.showAdvanced ? 'bg-slate-50 text-slate-400 dark:bg-slate-800/50 dark:text-slate-500' : 'bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-300'}`}>
-                      <option value="Keyword" className="bg-white dark:bg-slate-900">Keyword</option><option value="Semantic" className="bg-white dark:bg-slate-900">Semantic (AI)</option>
+                      <option value="Hybrid" className="bg-white dark:bg-slate-900">{t.modeHybrid}</option><option value="Keyword" className="bg-white dark:bg-slate-900">Keyword</option><option value="Semantic" className="bg-white dark:bg-slate-900">Semantic (AI)</option>
                     </select>
                     <ChevronDown className={`w-4 h-4 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${searchData.showAdvanced ? 'text-slate-300 dark:text-slate-600' : 'text-purple-500'}`} />
                   </div>

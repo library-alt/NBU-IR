@@ -1,6 +1,7 @@
 // app/api/admin/import/route.ts
 // นำเข้า 1 รายการ (จาก CSV หรือหน้า TDC): ปรับค่าตาม Authority Control → ตรวจซ้ำ → สร้าง embedding → บันทึก
 import { NextResponse } from 'next/server';
+import { assertAdmin } from '../../../lib/admin-auth';
 import { z } from 'zod';
 import { loadAuthorityResolver } from '../../../lib/authority/server';
 import { findSimilarByEmbedding } from '../../../lib/duplicates';
@@ -8,7 +9,7 @@ import { getDuplicateThreshold } from '../../../lib/env';
 import { AppError, handleRouteError, readJson } from '../../../lib/errors';
 import { embedText } from '../../../lib/openai';
 import { getAdminSupabase } from '../../../lib/supabase';
-import { buildThesisEmbeddingText, cleanText } from '../../../lib/thesis';
+import { buildThesisEmbeddingText, cleanText, normalizePublishYear } from '../../../lib/thesis';
 
 type Row = Record<string, unknown>;
 
@@ -35,6 +36,7 @@ function toBoolean(value: unknown): boolean {
 
 export async function POST(req: Request) {
   try {
+    assertAdmin(req);
     const { row, force } = importSchema.parse(await readJson(req));
     const resolve = await loadAuthorityResolver();
 
@@ -81,7 +83,7 @@ export async function POST(req: Request) {
         title_th: titleTh,
         title_en: pick(row, 'ชื่อวิทยานิพนธ์ ภาษาอังกฤษ', 'ชื่อเรื่องภาษาอังกฤษ'),
         author,
-        publish_year: pick(row, 'ปีที่พิมพ์', 'ปี'),
+        publish_year: normalizePublishYear(pick(row, 'ปีที่พิมพ์', 'ปี')),
         education_level: resolve('education_level', pick(row, 'ระดับการศึกษา')),
         major,
         resource_type: resourceType,
@@ -96,10 +98,10 @@ export async function POST(req: Request) {
         call_number: pick(row, 'เลขเรียกหนังสือ', 'call_number'),
         embedding,
         ai_summary: pick(row, 'ai_summary'),
-        research_type: pick(row, 'research_type'),
-        sample_size: pick(row, 'sample_size'),
-        instruments: pick(row, 'instruments'),
-        statistics: pick(row, 'statistics'),
+        research_type: resolve('research_type', pick(row, 'research_type', 'ประเภทการวิจัย')),
+        sample_size: pick(row, 'sample_size', 'กลุ่มตัวอย่าง'),
+        instruments: pick(row, 'instruments', 'เครื่องมือวิจัย'),
+        statistics: pick(row, 'statistics', 'สถิติที่ใช้'),
         has_chat: toBoolean(row['has_chat']),
       })
       .select('id')

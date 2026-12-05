@@ -37,7 +37,16 @@ vi.mock('../app/lib/supabase', () => ({
     },
   }),
 }));
-vi.mock('../app/lib/openai', () => ({ embedText: async (t: string) => { calls.embeds.push(t); return [0.1]; } }));
+let embedFails = false;
+let rerankOrder: string[] | null = null;
+vi.mock('../app/lib/openai', () => ({
+  embedText: async (t: string) => { calls.embeds.push(t); if (embedFails) throw new Error('openai down'); return [0.1]; },
+}));
+vi.mock('../app/lib/rerank', () => ({
+  searchRerankEnabled: () => rerankOrder !== null,
+  rerank: async (_q: string, docs: { id: string }[]) =>
+    rerankOrder ? rerankOrder.filter((id) => docs.some((d) => d.id === id)).map((id, i) => ({ id, score: 1 - i / 100 })) : null,
+}));
 
 const { runSearch } = await import('../app/lib/search-service');
 const { searchRequestSchema } = await import('../app/lib/validation');
@@ -45,6 +54,8 @@ const { searchRequestSchema } = await import('../app/lib/validation');
 beforeEach(() => {
   calls.selects = []; calls.inIds = []; calls.rpcs = []; calls.embeds = [];
   hasNewRpc = true;
+  embedFails = false;
+  rerankOrder = null;
   table = Array.from({ length: 2500 }, (_, i) => ({
     id: i + 1, title_th: `เรื่อง ${i + 1}`, publish_year: String(2560 + (i % 5)), major: i % 2 ? 'การจัดการ' : 'การศึกษา',
     abstract_th: 'ยาว'.repeat(100),
@@ -116,5 +127,35 @@ describe('runSearch (server-side pagination)', () => {
     expect(res.baseTotal).toBe(20);
     expect(res.results.map((r) => r.id).slice(0, 1)).toEqual([2500]);
     await expect(runSearch(searchRequestSchema.parse({ query: '  ' }))).rejects.toThrow('กรุณาใส่คำค้นหา');
+  });
+
+  it('hybrid: fuses keyword and semantic rankings (RRF)', async () => {
+    const res = await runSearch(searchRequestSchema.parse({ query: 'เรื่อง', mode: 'Hybrid', pageSize: 3 }));
+    expect(res.mode).toBe('hybrid');
+    expect(res.baseTotal).toBe(2500);
+    // id 1 อันดับ 1 ฝั่งความหมาย + ติดผลคำค้น → ชนะ id 2500 ที่อันดับ 1 ฝั่งคำค้นอย่างเดียว
+    expect(res.results.map((r) => r.id)).toEqual([1, 2, 2500]);
+    expect(res.results[0].similarity).toBe(1);
+    expect(calls.rpcs[0]).toMatchObject({ name: 'match_thesis_ids', args: { match_threshold: 0.3, match_count: 50 } });
+  });
+
+  it('hybrid: falls back to keyword with advanced conditions or when embeddings fail', async () => {
+    const adv = await runSearch(searchRequestSchema.parse({
+      query: 'เรื่อง', mode: 'Hybrid', extraQueries: [{ text: 'x', field: 'title', operator: 'NOT' }],
+    }));
+    expect(adv.mode).toBe('keyword');
+    expect(calls.embeds).toEqual([]);
+
+    embedFails = true;
+    const res = await runSearch(searchRequestSchema.parse({ query: 'อื่นๆ', mode: 'Hybrid', pageSize: 2 }));
+    expect(res.mode).toBe('hybrid');
+    expect(res.total).toBe(2500);
+    expect(res.results.map((r) => r.id)).toEqual([2500, 2499]);
+  });
+
+  it('reranks the top results when a reranker is enabled', async () => {
+    rerankOrder = ['3', '1'];
+    const res = await runSearch(searchRequestSchema.parse({ query: 'เรื่อง', mode: 'Semantic', pageSize: 3 }));
+    expect(res.results.map((r) => r.id)).toEqual([3, 1, 2]);
   });
 });

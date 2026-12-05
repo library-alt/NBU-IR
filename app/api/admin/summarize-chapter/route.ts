@@ -2,6 +2,7 @@
 // สรุปเนื้อหา 1 บท (เช่น บทที่ 2 เอกสารและงานวิจัยที่เกี่ยวข้อง) เป็นหัวข้อย่อยสั้นๆ
 // ใช้เก็บเป็นข้อมูล Chat AI แทนเนื้อหาเต็มบท เพื่อประหยัดพื้นที่ในฐานข้อมูล
 import { NextResponse } from 'next/server';
+import { assertAdmin } from '../../../lib/admin-auth';
 import { AppError, handleRouteError, readJson } from '../../../lib/errors';
 import { completeJson } from '../../../lib/openai';
 import { summarizeChapterSchema } from '../../../lib/validation';
@@ -34,6 +35,7 @@ ${text}`;
 
 export async function POST(req: Request) {
   try {
+    assertAdmin(req);
     const { label, title, text } = summarizeChapterSchema.parse(await readJson(req));
     const { data } = await completeJson(
       [

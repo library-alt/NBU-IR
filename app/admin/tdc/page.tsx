@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { TextSelect, ArrowRight, Save, Loader2, CheckCircle2, HardDrive, Link as LinkIcon, Plus, Minus, Bookmark, Users, UserCheck, Sparkles } from "lucide-react";
 import type { DuplicateCandidate, Thesis } from "../../types/thesis";
-import { EDUCATION_LEVELS, MAJOR_OPTIONS, RESOURCE_TYPES } from "../../constants/catalog";
+import { EDUCATION_LEVELS, MAJOR_OPTIONS, RESEARCH_TYPES, RESOURCE_TYPES } from "../../constants/catalog";
 import { useToast } from "../../components/ui/Toaster";
 import { stripPersonTitles } from "../../lib/authority/normalize";
 import { toDriveDirectDownload } from "../../utils/drive";
@@ -26,6 +26,10 @@ interface ExtractedPdf {
   keywords?: string;
   abstract_th?: string;
   abstract_en?: string;
+  research_type?: string;
+  sample_size?: string;
+  instruments?: string;
+  statistics?: string;
 }
 
 interface ImportResponse {
@@ -78,7 +82,11 @@ export default function TDCExtractPage() {
         resource_type: data.resource_type || 'วิทยานิพนธ์',
         keywords: data.keywords || '',
         abstract_th: data.abstract_th || '',
-        abstract_en: data.abstract_en || ''
+        abstract_en: data.abstract_en || '',
+        research_type: data.research_type || '',
+        sample_size: data.sample_size || '',
+        instruments: data.instruments || '',
+        statistics: data.statistics || '',
       }));
 
       if (data.author) setAuthorList([data.author]);
@@ -268,6 +276,10 @@ export default function TDCExtractPage() {
       'Google Drive': toDriveDirectDownload(extractedData.drive_url),
       'คำสืบค้น': extractedData.keywords,
       'เลขเรียกหนังสือ': extractedData.call_number || '',
+      'ประเภทการวิจัย': extractedData.research_type || '',
+      'กลุ่มตัวอย่าง': extractedData.sample_size || '',
+      'เครื่องมือวิจัย': extractedData.instruments || '',
+      'สถิติที่ใช้': extractedData.statistics || '',
     };
 
     try {
@@ -444,6 +456,25 @@ export default function TDCExtractPage() {
 
             <div><label className="block text-xs font-bold text-slate-400 mb-1">คำสืบค้น (Keywords)</label><textarea value={extractedData.keywords || ''} onChange={e => setExtractedData({...extractedData, keywords: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-20" /></div>
             <div><label className="block text-xs font-bold text-slate-400 mb-1">บทคัดย่อ (TH)</label><textarea value={extractedData.abstract_th || ''} onChange={e => setExtractedData({...extractedData, abstract_th: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-24" /></div>
+            {/* ระเบียบวิธีวิจัย (AI สกัดจากบทคัดย่อ) — ใช้เป็นตัวกรองในหน้าค้นหา */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-purple-50/50 border border-purple-100 rounded-xl">
+              <div className="relative">
+                <label className="block text-xs font-bold text-slate-400 mb-1">ประเภทการวิจัย</label>
+                <ComboInput value={extractedData.research_type || ''} onChange={v => setExtractedData({...extractedData, research_type: v})} options={RESEARCH_TYPES} placeholder="เลือก/พิมพ์" inputClassName={comboClass} />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-400 mb-1">กลุ่มตัวอย่าง</label>
+                <input type="text" value={extractedData.sample_size || ''} onChange={e => setExtractedData({...extractedData, sample_size: e.target.value})} className={comboClass} placeholder="เช่น ผู้บริโภค จำนวน 384 คน" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-400 mb-1">เครื่องมือวิจัย</label>
+                <input type="text" value={extractedData.instruments || ''} onChange={e => setExtractedData({...extractedData, instruments: e.target.value})} className={comboClass} placeholder="เช่น แบบสอบถาม, แบบสัมภาษณ์" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-400 mb-1">สถิติที่ใช้</label>
+                <input type="text" value={extractedData.statistics || ''} onChange={e => setExtractedData({...extractedData, statistics: e.target.value})} className={comboClass} placeholder="เช่น ร้อยละ, ค่าเฉลี่ย, t-test" />
+              </div>
+            </div>
             <div><label className="block text-xs font-bold text-slate-400 mb-1">บทคัดย่อ (EN)</label><textarea value={extractedData.abstract_en || ''} onChange={e => setExtractedData({...extractedData, abstract_en: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-24" /></div>
 
           </div>

@@ -7,7 +7,10 @@ import { MAJOR_MAPPING } from "../constants";
 import { useJsonQuery } from "./useJsonQuery";
 import { relevanceTerms } from "../lib/search-query";
 import { highlightWords } from "../utils/highlight";
-import { buildSearchUrl, parseSearchUrl, writeSearchUrl, type UrlSearchState } from "../utils/searchUrl";
+import { buildSearchUrl, parseSearchUrl, writeSearchUrl, type SearchMode, type UrlSearchState } from "../utils/searchUrl";
+
+/** โหมดเริ่มต้น: ผสม (คำค้น + ความหมาย) */
+export const DEFAULT_SEARCH_MODE: SearchMode = "Hybrid";
 
 interface FacetValue { val: string; count: number }
 
@@ -30,6 +33,8 @@ interface SearchResponse {
   pageSize: number;
   totalPages: number;
   facets: SearchFacets;
+  /** โหมดที่เซิร์ฟเวอร์ใช้จริง */
+  mode?: 'recent' | 'keyword' | 'semantic' | 'hybrid';
 }
 
 /** เงื่อนไขหลักของการค้นหา (เปลี่ยนเมื่อกดค้นหาใหม่เท่านั้น) */
@@ -42,7 +47,14 @@ interface SubmittedSearch {
   fetchAll: boolean;
   /** บังคับให้ค้นหาใหม่แม้เงื่อนไขเหมือนเดิม */
   nonce: number;
+  /** รหัสการกดค้นหาครั้งนี้ ใช้บันทึกประวัติคำค้นครั้งเดียว (ไม่มี = ไม่บันทึก เช่น เปิดจากลิงก์/ย้อนกลับ) */
+  searchId?: string;
 }
+
+const newSearchId = () =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : undefined;
+
+const toMode = (mode: string): SearchMode => (mode === "Semantic" || mode === "Hybrid" ? mode : "Keyword");
 
 const EMPTY_FACETS: SearchFacets = {
   resources: [], years: [], advisors: [], majors: [], researchTypes: [], sampleRanges: [], instruments: [], statistics: [],
@@ -52,7 +64,7 @@ const EMPTY_REFINE: SearchQuery[] = [{ text: '', field: 'all', operator: 'AND' }
 type StatBumps = Record<string, { view_count: number; download_count: number }>;
 
 const toUrlState = (s: SubmittedSearch): UrlSearchState => ({
-  query: s.query, searchField: s.searchField, mode: s.mode === "Semantic" ? "Semantic" : "Keyword",
+  query: s.query, searchField: s.searchField, mode: toMode(s.mode),
   extraQueries: s.extraQueries, isExactMatch: s.isExactMatch, fetchAll: s.fetchAll,
 });
 
@@ -63,7 +75,7 @@ function readInitialUrl() {
 
 export function useSearch() {
   const [initial] = useState(readInitialUrl);
-  const [searchMode, setSearchMode] = useState<string>(initial.search?.fetchAll ? "Keyword" : initial.search?.mode ?? "Keyword");
+  const [searchMode, setSearchMode] = useState<string>(initial.search && !initial.search.fetchAll ? initial.search.mode : DEFAULT_SEARCH_MODE);
   const [query, setQuery] = useState(initial.search?.query ?? "");
   const [searchField, setSearchField] = useState(initial.search?.searchField ?? "all");
   const [showAdvanced, setShowAdvanced] = useState((initial.search?.extraQueries.length ?? 0) > 0);
@@ -127,7 +139,7 @@ export function useSearch() {
     const onPopState = () => {
       const parsed = parseSearchUrl(window.location.search);
       const s = parsed.search;
-      setQuery(s?.query ?? ""); setSearchField(s?.searchField ?? "all"); setSearchMode(s?.mode ?? "Keyword");
+      setQuery(s?.query ?? ""); setSearchField(s?.searchField ?? "all"); setSearchMode(s && !s.fetchAll ? s.mode : DEFAULT_SEARCH_MODE);
       setExtraQueries(s?.extraQueries ?? []); setShowAdvanced((s?.extraQueries.length ?? 0) > 0);
       setSubmitted(s && { ...s, nonce: Date.now() });
       setShowFilters(false);
@@ -157,6 +169,7 @@ export function useSearch() {
     },
     refine: activeRefine,
     sortBy,
+    searchId: submitted.searchId,
     page: currentPage,
     pageSize: itemsPerPage,
   };
@@ -181,7 +194,7 @@ export function useSearch() {
   };
 
   const handleReset = () => {
-    setQuery(""); setSearchField("all"); setSearchMode("Keyword"); setShowAdvanced(false);
+    setQuery(""); setSearchField("all"); setSearchMode(DEFAULT_SEARCH_MODE); setShowAdvanced(false);
     setExtraQueries([]); setSubmitted(null); setShowFilters(false); setSortByRaw("relevance");
     clearFilters(); loadRealMajors();
     writeSearchUrl("", "push");
@@ -200,7 +213,7 @@ export function useSearch() {
     if (!searchText.trim() && extras.length === 0) return;
     setShowFilters(false);
     clearFilters();
-    const next: SubmittedSearch = { query: searchText, searchField: field, mode, extraQueries: extras, isExactMatch, fetchAll: false, nonce: Date.now() };
+    const next: SubmittedSearch = { query: searchText, searchField: field, mode, extraQueries: extras, isExactMatch, fetchAll: false, nonce: Date.now(), searchId: newSearchId() };
     setSubmitted(next);
     writeSearchUrl(buildSearchUrl(toUrlState(next)), "push");
   };
@@ -259,6 +272,8 @@ export function useSearch() {
     isLoading, isRefreshing, searchError, hasSearched, sortBy, setSortBy,
     /** จำนวนผลลัพธ์หลังใช้ตัวกรอง */
     totalResults: data?.total ?? 0,
+    /** โหมดที่ใช้จริง (เช่น เลือกผสมแต่มีเงื่อนไขขั้นสูง → ค้นด้วยคำค้น) */
+    effectiveMode: data?.mode,
     /** จำนวนผลลัพธ์ของคำค้น (ก่อนใช้ตัวกรอง) */
     baseTotal: data?.baseTotal ?? 0,
     highlight,

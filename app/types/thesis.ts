@@ -46,7 +46,7 @@ export interface Thesis {
 }
 
 /** ช่องข้อมูลที่ระบบควบคุมรายการหลักฐาน (Authority Control) ดูแล */
-export type AuthorityField = 'major' | 'advisor' | 'resource_type' | 'education_level';
+export type AuthorityField = 'major' | 'advisor' | 'resource_type' | 'education_level' | 'research_type';
 
 export interface DuplicateCandidate {
   id: string;

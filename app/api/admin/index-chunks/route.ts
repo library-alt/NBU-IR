@@ -1,6 +1,7 @@
 // app/api/admin/index-chunks/route.ts
 // เตรียมข้อมูลสำหรับ Chat AI: แบ่งเนื้อหา PDF เป็นชิ้น → สร้าง embedding → บันทึกลง thesis_chunks
 import { NextResponse } from 'next/server';
+import { assertAdmin } from '../../../lib/admin-auth';
 import { AppError, handleRouteError, readJson } from '../../../lib/errors';
 import { CHUNK_EMBEDDING_DIMENSIONS, embedTexts } from '../../../lib/openai';
 import { getAdminSupabase } from '../../../lib/supabase';
@@ -9,6 +10,7 @@ import { idSchema, indexChunksRequestSchema } from '../../../lib/validation';
 /** ลบชิ้นเนื้อหาเดิมของเล่มนี้ (ก่อนสร้างใหม่) */
 export async function DELETE(req: Request) {
   try {
+    assertAdmin(req);
     const thesisId = idSchema.parse(new URL(req.url).searchParams.get('thesisId'));
     const supabase = getAdminSupabase();
     const { error } = await supabase.from('thesis_chunks').delete().eq('thesis_id', thesisId);
@@ -22,6 +24,7 @@ export async function DELETE(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    assertAdmin(req);
     const { thesisId, chunks, startIndex } = indexChunksRequestSchema.parse(await readJson(req));
     const embeddings = await embedTexts(chunks.map((c) => c.content), CHUNK_EMBEDDING_DIMENSIONS);
 
