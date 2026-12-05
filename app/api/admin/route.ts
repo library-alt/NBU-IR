@@ -2,6 +2,7 @@
 // GET: ตารางข้อมูล (ค้นหา/กรอง/แบ่งหน้า) | POST: สถิติการนำเข้า | PUT: แก้ไข | DELETE: ลบ
 import { NextResponse } from 'next/server';
 import { loadAuthorityResolver } from '../../lib/authority/server';
+import { isMissingFunction } from '../../lib/db-errors';
 import { AppError, handleRouteError, readJson } from '../../lib/errors';
 import { embedText } from '../../lib/openai';
 import { toIlikePattern } from '../../lib/search-query';
@@ -53,42 +54,67 @@ export async function GET(req: Request) {
   }
 }
 
-/** สถิติการนำเข้าตามช่วงเวลา (ปี พ.ศ./ค.ศ. และเดือน) */
+type Tally = { name: string; count: number }[];
+
+/** ช่วงเวลา (ปี พ.ศ./ค.ศ. และเดือน) → ISO timestamp; ไม่ระบุปี = ทั้งหมด */
+function statsRange(startYear?: number, endYear?: number, startMonth?: number, endMonth?: number) {
+  if (!startYear || !endYear) return { start: null, end: null };
+  const toCE = (y: number) => (y > 2400 ? y - 543 : y);
+  return {
+    start: new Date(Date.UTC(toCE(startYear), (startMonth || 1) - 1, 1)).toISOString(),
+    end: new Date(Date.UTC(toCE(endYear), endMonth || 12, 0, 23, 59, 59, 999)).toISOString(),
+  };
+}
+
+/** นับด้วย GROUP BY ในฐานข้อมูล (RPC thesis_import_stats) */
+async function statsViaRpc(start: string | null, end: string | null) {
+  const { data, error } = await getAdminSupabase().rpc('thesis_import_stats', { p_start: start, p_end: end });
+  if (error) return { error };
+  const rows = (data || []) as { dimension: string; name: string; n: number | string }[];
+  const pick = (dim: string): Tally =>
+    rows.filter((r) => r.dimension === dim).map((r) => ({ name: r.name, count: Number(r.n) })).sort((a, b) => b.count - a.count);
+  const total = Number(rows.find((r) => r.dimension === 'total')?.n ?? 0);
+  return { result: { total, resources: pick('resource_type'), majors: pick('major') } };
+}
+
+/** วิธีสำรองก่อนรัน migration 20261205000004: ดึงทีละ 1,000 แถวแล้วนับในเซิร์ฟเวอร์ (ไม่จำกัดจำนวนแถว) */
+async function statsViaScan(start: string | null, end: string | null) {
+  const rows: { resource_type: string | null; major: string | null }[] = [];
+  const pageSize = 1000;
+  for (let page = 0; ; page++) {
+    let query = getAdminSupabase()
+      .from('theses')
+      .select('resource_type, major')
+      .order('id', { ascending: true })
+      .range(page * pageSize, (page + 1) * pageSize - 1);
+    if (start && end) query = query.gte('created_at', start).lte('created_at', end);
+    const { data, error } = await query;
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+  }
+  const tally = (key: 'resource_type' | 'major'): Tally => {
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      const name = row[key]?.trim() || UNSPECIFIED;
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    return Array.from(counts, ([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+  };
+  return { total: rows.length, resources: tally('resource_type'), majors: tally('major') };
+}
+
+/** สถิติการนำเข้าตามช่วงเวลา */
 export async function POST(req: Request) {
   try {
     const { startYear, endYear, startMonth, endMonth } = statsRangeSchema.parse(await readJson(req));
-    const toCE = (y: number) => (y > 2400 ? y - 543 : y);
-
-    const rows: { resource_type: string | null; major: string | null }[] = [];
-    const pageSize = 1000;
-    for (let page = 0; page < 200; page++) {
-      let query = getAdminSupabase()
-        .from('theses')
-        .select('resource_type, major')
-        .order('id', { ascending: true })
-        .range(page * pageSize, (page + 1) * pageSize - 1);
-      if (startYear && endYear) {
-        const startIso = new Date(Date.UTC(toCE(startYear), (startMonth || 1) - 1, 1)).toISOString();
-        const endIso = new Date(Date.UTC(toCE(endYear), endMonth || 12, 0, 23, 59, 59, 999)).toISOString();
-        query = query.gte('created_at', startIso).lte('created_at', endIso);
-      }
-      const { data, error } = await query;
-      if (error) throw error;
-      if (!data || data.length === 0) break;
-      rows.push(...data);
-      if (data.length < pageSize) break;
-    }
-
-    const tally = (key: 'resource_type' | 'major') => {
-      const counts = new Map<string, number>();
-      for (const row of rows) {
-        const name = row[key]?.trim() || UNSPECIFIED;
-        counts.set(name, (counts.get(name) || 0) + 1);
-      }
-      return Array.from(counts, ([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
-    };
-
-    return NextResponse.json({ total: rows.length, resources: tally('resource_type'), majors: tally('major') });
+    const { start, end } = statsRange(startYear, endYear, startMonth, endMonth);
+    const viaRpc = await statsViaRpc(start, end);
+    if (viaRpc.result) return NextResponse.json(viaRpc.result);
+    if (!isMissingFunction(viaRpc.error)) throw viaRpc.error;
+    console.warn('[admin/stats] ไม่พบ RPC thesis_import_stats — กรุณารัน migration 20261205000004');
+    return NextResponse.json(await statsViaScan(start, end));
   } catch (err) {
     return handleRouteError(err, 'admin/stats');
   }

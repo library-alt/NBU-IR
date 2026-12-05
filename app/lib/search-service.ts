@@ -1,0 +1,178 @@
+// app/lib/search-service.ts
+// ค้นหาแบบแบ่งหน้าฝั่งเซิร์ฟเวอร์:
+//  1) ดึงเฉพาะคอลัมน์ "เบา" ที่ใช้คำนวณ facet/กรอง/เรียง ของทุกรายการที่ตรงกับคำค้น (ไม่มีบทคัดย่อ/embedding)
+//  2) คำนวณ facet, กรอง, เรียง และตัดหน้าที่เซิร์ฟเวอร์
+//  3) ดึงข้อมูลเต็มเฉพาะรายการในหน้าที่แสดง
+import 'server-only';
+import type { z } from 'zod';
+import { AppError } from './errors';
+import { embedText } from './openai';
+import {
+  FACET_COLUMNS, type Facets, type Row, type SortOption,
+  computeFacets, matchesFilters, matchesRefine, paginate, refineColumns, sortRows,
+} from './search-facets';
+import { buildCondition, notColumnsForField, parseBooleanQuery, toIlikePattern } from './search-query';
+import { getPublicSupabase } from './supabase';
+import { PUBLIC_THESIS_SELECT } from './thesis';
+import type { searchRequestSchema } from './validation';
+
+export type SearchRequest = z.infer<typeof searchRequestSchema>;
+
+export interface SearchResponse {
+  results: Record<string, unknown>[];
+  /** จำนวนผลลัพธ์หลังใช้ตัวกรอง */
+  total: number;
+  /** จำนวนผลลัพธ์ของคำค้น (ก่อนใช้ตัวกรอง) */
+  baseTotal: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  facets: Facets;
+}
+
+const FETCH_STEP = 1000;
+const RECENT_LIMIT = 20;
+const SEMANTIC_THRESHOLD = 0.05;
+const SEMANTIC_LIMIT = 5000;
+
+// ---- แคช embedding ของคำค้น (เปลี่ยนหน้า/ตัวกรองไม่ต้องเรียก OpenAI ซ้ำ) ----
+const EMBED_CACHE_MAX = 200;
+const embedCache = new Map<string, Promise<number[]>>();
+
+function cachedEmbedding(text: string): Promise<number[]> {
+  const key = text.trim().toLowerCase();
+  const hit = embedCache.get(key);
+  if (hit) {
+    embedCache.delete(key);
+    embedCache.set(key, hit); // ย้ายไปท้าย (LRU)
+    return hit;
+  }
+  const promise = embedText(text);
+  promise.catch(() => embedCache.delete(key));
+  embedCache.set(key, promise);
+  if (embedCache.size > EMBED_CACHE_MAX) embedCache.delete(embedCache.keys().next().value as string);
+  return promise;
+}
+
+function lightSelect(req: SearchRequest): string {
+  return [...new Set<string>([...FACET_COLUMNS, ...refineColumns(req.refine)])].join(', ');
+}
+
+/** ขั้นที่ 1 (Keyword): ดึงทุกแถวที่ตรงคำค้น เฉพาะคอลัมน์เบา เรียงตาม id เพื่อให้ช่วง range ไม่ซ้ำ/ไม่ตกหล่น */
+async function keywordRows(req: SearchRequest, rawQuery: string, select: string): Promise<Row[]> {
+  const supabase = getPublicSupabase();
+  const activeExtras = req.extraQueries.filter((q) => q.text.trim());
+  const exactMajor = req.isExactMatch && req.searchField === 'major' && Boolean(rawQuery);
+
+  const build = () => {
+    let q = supabase.from('theses').select(select);
+    if (exactMajor) {
+      for (const part of rawQuery.split(/\s+/)) {
+        const pattern = toIlikePattern(part);
+        if (pattern) q = q.ilike('major', pattern);
+      }
+      return q;
+    }
+    for (const terms of parseBooleanQuery(rawQuery)) {
+      const conditions = terms.map((t) => buildCondition(req.searchField, t)).filter((c): c is string => Boolean(c));
+      if (conditions.length > 0) q = q.or(conditions.join(','));
+    }
+    for (const extra of activeExtras) {
+      if (extra.operator === 'NOT') {
+        const pattern = toIlikePattern(extra.text);
+        if (!pattern) continue;
+        for (const col of notColumnsForField(extra.field)) q = q.not(col, 'ilike', pattern);
+      } else {
+        const condition = buildCondition(extra.field, extra.text);
+        if (condition) q = q.or(condition);
+      }
+    }
+    return q;
+  };
+
+  let rows: Row[] = [];
+  for (let from = 0; ; from += FETCH_STEP) {
+    const { data, error } = await build().order('id', { ascending: false }).range(from, from + FETCH_STEP - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    rows = rows.concat(data as unknown as Row[]);
+    if (data.length < FETCH_STEP) break;
+  }
+
+  if (exactMajor) {
+    const target = rawQuery.replace(/\s+/g, ' ').trim();
+    rows = rows.filter((r) => String(r.major || '').replace(/\s+/g, ' ').trim() === target);
+  }
+  return rows;
+}
+
+async function recentRows(select: string): Promise<Row[]> {
+  const { data, error } = await getPublicSupabase()
+    .from('theses')
+    .select(select)
+    .order('id', { ascending: false })
+    .limit(RECENT_LIMIT);
+  if (error) throw error;
+  return (data || []) as unknown as Row[];
+}
+
+/** ขั้นที่ 1 (Semantic): เรียก match_theses แล้วเลือกเฉพาะคอลัมน์เบา (ถ้า RPC ไม่รองรับ select ให้ดึงทั้งแถว) */
+async function semanticRows(rawQuery: string, select: string): Promise<Row[]> {
+  const embedding = await cachedEmbedding(rawQuery);
+  const args = { query_embedding: embedding, match_threshold: SEMANTIC_THRESHOLD, match_count: SEMANTIC_LIMIT };
+  const supabase = getPublicSupabase();
+  const narrow = await supabase.rpc('match_theses', args).select(`${select}, similarity`);
+  if (!narrow.error) return (narrow.data || []) as unknown as Row[];
+  const full = await supabase.rpc('match_theses', args);
+  if (full.error) throw full.error;
+  return ((full.data || []) as Row[]).map((r) => {
+    const { embedding: _embedding, ...rest } = r;
+    void _embedding;
+    return rest as Row;
+  });
+}
+
+/** ขั้นที่ 3: ดึงข้อมูลเต็มของรายการในหน้า โดยคงลำดับเดิมและค่า similarity */
+async function hydrate(pageRows: Row[]): Promise<Record<string, unknown>[]> {
+  if (pageRows.length === 0) return [];
+  const { data, error } = await getPublicSupabase()
+    .from('theses')
+    .select(PUBLIC_THESIS_SELECT)
+    .in('id', pageRows.map((r) => r.id));
+  if (error) throw error;
+  const byId = new Map(((data || []) as unknown as Row[]).map((r) => [String(r.id), r]));
+  return pageRows.flatMap((r) => {
+    const full = byId.get(String(r.id));
+    if (!full) return [];
+    return [r.similarity === undefined ? full : { ...full, similarity: r.similarity }];
+  });
+}
+
+export async function runSearch(req: SearchRequest): Promise<SearchResponse> {
+  const rawQuery = req.query.replace(/[\r\n]+/g, ' ').trim();
+  const hasExtras = req.extraQueries.some((q) => q.text.trim());
+  const semantic = req.mode === 'Semantic' && !req.fetchAll;
+
+  if (!req.fetchAll && !rawQuery && (semantic || !hasExtras)) throw new AppError(400, 'กรุณาใส่คำค้นหา');
+
+  const select = lightSelect(req);
+  const base = req.fetchAll
+    ? await recentRows(select)
+    : semantic
+      ? await semanticRows(rawQuery, select)
+      : await keywordRows(req, rawQuery, select);
+
+  const filtered = base.filter((r) => matchesFilters(r, req.filters) && matchesRefine(r, req.refine));
+  const sortBy: SortOption = semantic ? 'relevance' : req.sortBy;
+  const { items, page, totalPages } = paginate(sortRows(filtered, sortBy), req.page, req.pageSize);
+
+  return {
+    results: await hydrate(items),
+    total: filtered.length,
+    baseTotal: base.length,
+    page,
+    pageSize: req.pageSize,
+    totalPages,
+    facets: computeFacets(base),
+  };
+}

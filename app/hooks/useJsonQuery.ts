@@ -17,6 +17,8 @@ interface Options {
 interface State<T> {
   key: string | null;
   data?: T;
+  /** refreshKey ของคำขอที่ได้ data ชุดนี้มา */
+  dataRefreshKey?: string | number;
   error?: string;
 }
 
@@ -33,22 +35,23 @@ export function useJsonQuery<T>(url: string | null, options: Options = {}) {
     const timer = setTimeout(() => {
       fetchJson<T>(url, { method, ...(body ? { json: JSON.parse(body) } : {}) })
         .then((data) => {
-          if (!cancelled) setState({ key, data });
+          if (!cancelled) setState({ key, data, dataRefreshKey: refreshKey });
         })
         .catch((err) => {
-          if (!cancelled) setState((prev) => ({ key, data: prev.data, error: errorMessage(err) }));
+          if (!cancelled) setState((prev) => ({ key, data: prev.data, dataRefreshKey: prev.dataRefreshKey, error: errorMessage(err) }));
         });
     }, debounceMs);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [key, url, method, body, debounceMs]);
+  }, [key, url, method, body, debounceMs, refreshKey]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
   return {
     data: state.data,
+    dataRefreshKey: state.dataRefreshKey,
     error: state.key === key ? state.error : undefined,
     loading: key !== null && state.key !== key,
     reload,

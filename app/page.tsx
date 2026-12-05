@@ -47,7 +47,7 @@ export default function Home() {
   
   const [showMajorsList, setShowMajorsList] = useState(false);
 
-  const searchData = useSearch(lang);
+  const searchData = useSearch();
 
   useEffect(() => { 
     searchData.loadRealMajors();
@@ -290,11 +290,11 @@ export default function Home() {
         )}
 
         {/* Results Header & Tools */}
-        {searchData.hasSearched && !searchData.isLoading && searchData.allResults.length > 0 && (
+        {searchData.hasSearched && !searchData.isLoading && searchData.baseTotal > 0 && (
           <div className="w-full flex flex-col gap-4 mb-6 px-5 py-4 bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-gray-200 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-4">
-                <p className="font-semibold text-slate-500 whitespace-nowrap">{t.found} <span className="text-blue-600 font-bold text-xl">{searchData.filteredAndSortedResults.length}</span> {t.items}</p>
+                <p className="font-semibold text-slate-500 whitespace-nowrap">{t.found} <span className="text-blue-600 font-bold text-xl">{searchData.totalResults}</span>{searchData.isRefreshing && <Loader2 className="inline w-4 h-4 ml-2 animate-spin text-blue-500" />} {t.items}</p>
                 <div className="hidden sm:flex items-center gap-2 pl-4 border-l h-6 shrink-0 border-slate-200 dark:border-slate-700">
                   <span className="text-sm text-slate-500">{t.showPerPage}</span>
                   <select value={searchData.itemsPerPage} onChange={e => searchData.setItemsPerPage(Number(e.target.value))} className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 outline-none font-bold text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
@@ -333,7 +333,7 @@ export default function Home() {
         )}
 
         {/* Filter Panel */}
-        <div className={`w-full overflow-hidden transition-all duration-300 ${searchData.showFilters && searchData.allResults.length > 0 ? "max-h-[1600px] opacity-100 mb-6" : "max-h-0 opacity-0 mb-0"}`}>
+        <div className={`w-full overflow-hidden transition-all duration-300 ${searchData.showFilters && searchData.baseTotal > 0 ? "max-h-[1600px] opacity-100 mb-6" : "max-h-0 opacity-0 mb-0"}`}>
           <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-gray-200 dark:border-slate-800 shadow-xl space-y-6">
              
              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pb-6 border-b border-slate-100 dark:border-slate-800">
@@ -465,7 +465,7 @@ export default function Home() {
         </div>
 
         {/* Results List */}
-        <div className="w-full z-10 space-y-4 pb-20">
+        <div aria-busy={searchData.isLoading || searchData.isRefreshing} className={`w-full z-10 space-y-4 pb-20 transition-opacity ${searchData.isRefreshing ? "opacity-50 pointer-events-none" : ""}`}>
           
           {searchData.isLoading && (
             <div className="space-y-4 mt-4">
@@ -483,7 +483,7 @@ export default function Home() {
             </div>
           )}
 
-          {!searchData.isLoading && searchData.hasSearched && searchData.filteredAndSortedResults.length === 0 && <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 font-bold text-lg dark:text-white">{t.noResults}</div>}
+          {!searchData.isLoading && searchData.hasSearched && searchData.totalResults === 0 && <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 font-bold text-lg dark:text-white">{t.noResults}</div>}
           
           {!searchData.isLoading && searchData.paginatedResults.map((item, i) => (
             <ThesisCard 

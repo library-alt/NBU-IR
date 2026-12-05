@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { EDITABLE_THESIS_FIELDS } from './thesis';
 import { SEARCH_FIELDS } from './search-query';
+import { EMPTY_FILTERS, SORT_OPTIONS } from './search-facets';
 
 export const idSchema = z.union([z.string().trim().min(1).max(64), z.number().int().nonnegative()]).transform(String);
 
@@ -14,6 +15,23 @@ export const extraQuerySchema = z.object({
   operator: z.enum(['AND', 'OR', 'NOT']).catch('AND'),
 });
 
+const facetList = z.array(z.string().max(300)).max(200).optional().default([]);
+const yearBound = z.union([z.number(), z.string(), z.null()]).optional()
+  .transform((v) => (v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v)));
+
+export const filtersSchema = z.object({
+  resources: facetList,
+  years: facetList,
+  advisors: facetList,
+  majors: facetList,
+  researchTypes: facetList,
+  sampleRanges: facetList,
+  instruments: facetList,
+  statistics: facetList,
+  yearMin: yearBound,
+  yearMax: yearBound,
+});
+
 export const searchRequestSchema = z.object({
   query: z.string().max(1000).optional().default(''),
   searchField: searchFieldSchema,
@@ -21,6 +39,13 @@ export const searchRequestSchema = z.object({
   extraQueries: z.array(extraQuerySchema).max(20).optional().default([]),
   isExactMatch: z.boolean().optional().default(false),
   fetchAll: z.boolean().optional().default(false),
+  /** ตัวกรองด้านข้าง (facet) */
+  filters: filtersSchema.optional().default({ ...EMPTY_FILTERS, yearMin: null, yearMax: null }),
+  /** "ค้นหาในผลลัพธ์" */
+  refine: z.array(extraQuerySchema).max(20).optional().default([]),
+  sortBy: z.enum(SORT_OPTIONS).catch('newest').optional().default('newest'),
+  page: z.coerce.number().int().min(1).max(100000).catch(1).optional().default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).catch(10).optional().default(10),
 });
 
 export const trackStatSchema = z.object({

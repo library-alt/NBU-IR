@@ -2,13 +2,11 @@
 // API สาธารณะ: ค้นหา (Keyword / Semantic), ดึงรายการเดียว, สถิติการใช้งาน, บันทึกยอดวิว/ดาวน์โหลด
 import { NextResponse } from 'next/server';
 import { AppError, handleRouteError, readJson } from '../../lib/errors';
-import { embedText } from '../../lib/openai';
-import { buildCondition, notColumnsForField, parseBooleanQuery, toIlikePattern } from '../../lib/search-query';
+import { isMissingFunction } from '../../lib/db-errors';
+import { runSearch } from '../../lib/search-service';
 import { getPublicSupabase } from '../../lib/supabase';
 import { PUBLIC_THESIS_SELECT } from '../../lib/thesis';
 import { idSchema, searchRequestSchema, statsRequestSchema, trackStatSchema } from '../../lib/validation';
-
-const FETCH_STEP = 1000;
 
 type Body = Record<string, unknown>;
 type CountRow = { id: string | number; title_th: string; author: string | null; download_count?: number; view_count?: number };
@@ -24,12 +22,14 @@ async function getStats(body: Body) {
   const { timeframe, startDate, endDate } = statsRequestSchema.parse(body);
   const supabase = getPublicSupabase();
 
-  if (timeframe === 'all') {
+  // ไม่ระบุช่วงวันที่ = สถิติตลอดกาล
+  if (timeframe === 'all' || !startDate || !endDate) {
     const [dls, vws, visits] = await Promise.all([
       supabase.from('theses').select('id, title_th, author, download_count').order('download_count', { ascending: false }).limit(10),
       supabase.from('theses').select('id, title_th, author, view_count').order('view_count', { ascending: false }).limit(10),
       supabase.from('usage_logs').select('*', { count: 'exact', head: true }).eq('action_type', 'view'),
     ]);
+    for (const r of [dls, vws, visits]) if (r.error) throw r.error;
     return NextResponse.json({
       topDownloads: ((dls.data || []) as CountRow[]).map((d) => ({ ...d, total_count: d.download_count })),
       topViews: ((vws.data || []) as CountRow[]).map((v) => ({ ...v, total_count: v.view_count })),
@@ -44,23 +44,33 @@ async function getStats(body: Body) {
       .from('usage_logs')
       .select('*', { count: 'exact', head: true })
       .eq('action_type', 'view')
-      .gte('created_at', startDate ?? '')
-      .lte('created_at', endDate ?? ''),
+      .gte('created_at', startDate)
+      .lte('created_at', endDate),
   ]);
+  for (const r of [dls, vws, visits]) if (r.error) throw r.error;
   return NextResponse.json({ topDownloads: dls.data || [], topViews: vws.data || [], totalVisits: visits.count || 0 });
 }
 
+/** บวกยอดวิว/ดาวน์โหลดแบบ atomic ในฐานข้อมูล (กดพร้อมกันกี่ครั้งก็ไม่ตกหล่น) */
 async function trackStat(body: Body) {
   const { id, type } = trackStatSchema.parse(body);
   const supabase = getPublicSupabase();
+  const { data, error } = await supabase.rpc('increment_thesis_stat', { p_id: id, p_type: type });
+  if (!error) return NextResponse.json({ success: true, count: data ?? null });
+  if (!isMissingFunction(error)) throw error;
+
+  // ยังไม่ได้รัน migration 20261205000004: ใช้วิธีเดิม (อ่านแล้วเขียน) ไปก่อน
+  console.warn('[search/trackStat] ไม่พบ RPC increment_thesis_stat — กรุณารัน migration 20261205000004');
   const field = type === 'view' ? 'view_count' : 'download_count';
-  const { data } = await supabase.from('theses').select(field).eq('id', id).maybeSingle();
-  if (data) {
-    const current = Number((data as Record<string, unknown>)[field]) || 0;
-    await supabase.from('theses').update({ [field]: current + 1 }).eq('id', id);
-  }
-  await supabase.from('usage_logs').insert({ thesis_id: id, action_type: type });
-  return NextResponse.json({ success: true });
+  const current = await supabase.from('theses').select(field).eq('id', id).maybeSingle();
+  if (current.error) throw current.error;
+  if (!current.data) throw new AppError(404, 'ไม่พบรายการที่ต้องการ');
+  const next = (Number((current.data as Record<string, unknown>)[field]) || 0) + 1;
+  const updated = await supabase.from('theses').update({ [field]: next }).eq('id', id);
+  if (updated.error) throw updated.error;
+  const logged = await supabase.from('usage_logs').insert({ thesis_id: id, action_type: type });
+  if (logged.error) throw logged.error;
+  return NextResponse.json({ success: true, count: next });
 }
 
 async function getMajors() {
@@ -70,66 +80,7 @@ async function getMajors() {
 }
 
 async function search(body: Body) {
-  const { query, searchField, mode, extraQueries, isExactMatch, fetchAll } = searchRequestSchema.parse(body);
-  const rawQuery = query.replace(/[\r\n]+/g, ' ').trim();
-  const activeExtras = extraQueries.filter((q) => q.text.trim());
-
-  if (!rawQuery && activeExtras.length === 0 && !fetchAll) throw new AppError(400, 'กรุณาใส่คำค้นหา');
-  const supabase = getPublicSupabase();
-
-  if (mode === 'Semantic') {
-    if (!rawQuery) throw new AppError(400, 'กรุณาใส่คำค้นหา');
-    const embedding = await embedText(rawQuery);
-    const { data, error } = await supabase.rpc('match_theses', { query_embedding: embedding, match_threshold: 0.05, match_count: 5000 });
-    if (error) throw error;
-    return NextResponse.json({ results: data || [] });
-  }
-
-  if (fetchAll) {
-    const { data, error } = await supabase.from('theses').select(PUBLIC_THESIS_SELECT).order('id', { ascending: false }).limit(20);
-    if (error) throw error;
-    return NextResponse.json({ results: data || [] });
-  }
-
-  const exactMajor = isExactMatch && searchField === 'major' && Boolean(rawQuery);
-  let dbQuery = supabase.from('theses').select(PUBLIC_THESIS_SELECT);
-
-  if (exactMajor) {
-    for (const part of rawQuery.split(/\s+/)) {
-      const pattern = toIlikePattern(part);
-      if (pattern) dbQuery = dbQuery.ilike('major', pattern);
-    }
-  } else {
-    for (const terms of parseBooleanQuery(rawQuery)) {
-      const conditions = terms.map((t) => buildCondition(searchField, t)).filter((c): c is string => Boolean(c));
-      if (conditions.length > 0) dbQuery = dbQuery.or(conditions.join(','));
-    }
-    for (const extra of activeExtras) {
-      if (extra.operator === 'NOT') {
-        const pattern = toIlikePattern(extra.text);
-        if (!pattern) continue;
-        for (const col of notColumnsForField(extra.field)) dbQuery = dbQuery.not(col, 'ilike', pattern);
-      } else {
-        const condition = buildCondition(extra.field, extra.text);
-        if (condition) dbQuery = dbQuery.or(condition);
-      }
-    }
-  }
-
-  let results: Record<string, unknown>[] = [];
-  for (let from = 0; ; from += FETCH_STEP) {
-    const { data, error } = await dbQuery.range(from, from + FETCH_STEP - 1);
-    if (error) throw error;
-    if (!data || data.length === 0) break;
-    results = results.concat(data as unknown as Record<string, unknown>[]);
-    if (data.length < FETCH_STEP) break;
-  }
-
-  if (exactMajor) {
-    const target = rawQuery.replace(/\s+/g, ' ').trim();
-    results = results.filter((item) => String(item.major || '').replace(/\s+/g, ' ').trim() === target);
-  }
-  return NextResponse.json({ results });
+  return NextResponse.json(await runSearch(searchRequestSchema.parse(body)));
 }
 
 export async function POST(req: Request) {

@@ -33,12 +33,25 @@ npm run dev
 1. `20261205000001_persistent_identifier.sql` — คอลัมน์ `pid`, `doi`, `created_at`, `updated_at`, trigger กำหนด PID อัตโนมัติ และตาราง `deleted_theses` (tombstone)
 2. `20261205000002_authority_control.sql` — ตาราง `authority_variants` และ RPC `authority_value_counts`, `authority_merge`
 3. `20261205000003_duplicate_detection.sql` — HNSW index บน embedding, ตาราง `duplicate_dismissals`, RPC `find_similar_theses`, `find_duplicate_candidates`
+4. `20261205000004_search_and_stats.sql` — trigram index (`pg_trgm`) สำหรับการค้นหา, RPC `increment_thesis_stat` (นับยอดวิว/ดาวน์โหลดแบบ atomic) และ `thesis_import_stats` (สถิติแอดมินด้วย GROUP BY)
 
 > หมายเหตุ: schema เดิม (`theses`, `thesis_chunks`, `usage_logs`, RPC `match_theses`, `hybrid_search_thesis_chunks`, `get_top_stats_by_date`, view `view_major_counts`) ยังไม่มีไฟล์ SQL ใน repo ควร export จาก Supabase มาเก็บไว้
 
 แอปยังทำงานได้ก่อนรัน migration (หน้า PID / ตรวจซ้ำจะ fallback อย่างปลอดภัย) แต่ฟีเจอร์ใหม่จะใช้ได้เต็มที่หลังรันครบ
 
 ## ฟีเจอร์หลัก
+
+### การค้นหา (แบ่งหน้าฝั่งเซิร์ฟเวอร์)
+
+`POST /api/search` รับคำค้น + ตัวกรอง (`filters`), ค้นหาในผลลัพธ์ (`refine`), `sortBy`, `page`, `pageSize`
+แล้วตอบกลับเฉพาะรายการในหน้านั้น พร้อม `total`, `totalPages` และจำนวนของแต่ละตัวกรอง (`facets`)
+เซิร์ฟเวอร์ดึงเฉพาะคอลัมน์ที่ใช้กรอง (ไม่มีบทคัดย่อ/embedding) แล้วค่อยดึงข้อมูลเต็มเฉพาะหน้าที่แสดง
+โหมด Semantic แคช embedding ของคำค้นไว้ เปลี่ยนหน้า/ตัวกรองจึงไม่เรียก OpenAI ซ้ำ
+
+### สถิติการใช้งาน
+
+ยอดวิว/ดาวน์โหลดบวกด้วย RPC `increment_thesis_stat` ในคำสั่งเดียว (ไม่ตกหล่นเมื่อมีคนกดพร้อมกัน และบันทึก `usage_logs` ไปพร้อมกัน)
+หลังรัน migration 4 แล้ว สามารถตัดสิทธิ์ `update` ตาราง `theses` ของ role `anon` ออกได้
 
 ### OAI-PMH 2.0 — `/oai`
 
