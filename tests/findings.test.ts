@@ -33,6 +33,26 @@ describe('findings normalisation', () => {
     expect(f.key_findings[1].statement).toBe('ครูมีความพึงพอใจอยู่ในระดับมาก');
   });
 
+  it('classifies evidence and treats reviews as descriptive without borrowed statistics', () => {
+    const quant = normalizeFindings({
+      evidence_type: 'Mixed Methods',
+      key_findings: [{ statement: 'พบผลบวก', direction: 'positive', statistic: 'r = .5' }],
+    }, ['abstract_th']);
+    expect(quant.evidence_type).toBe('mixed_methods');
+    expect(quant.key_findings[0]).toMatchObject({ direction: 'positive', statistic: 'r = .5' });
+
+    const review = normalizeFindings({
+      evidence_type: 'review',
+      key_findings: [
+        { statement: 'AI ช่วยเพิ่มความเร็วได้ถึง 50%', direction: 'positive', statistic: '50%' },
+        { statement: 'ยังมีความท้าทายด้านต้นทุน', direction: 'mixed' },
+      ],
+    }, ['abstract_th']);
+    expect(review.evidence_type).toBe('review');
+    expect(review.key_findings.map((k) => [k.direction, k.statistic])).toEqual([['descriptive', null], ['descriptive', null]]);
+    expect(normalizeFindings({ evidence_type: 'survey?' }, []).evidence_type).toBe('other');
+  });
+
   it('marks empty results as insufficient', () => {
     expect(normalizeFindings({}, []).insufficient).toBe(true);
     expect(normalizeFindings({ insufficient: true, summary: 'x' }, []).insufficient).toBe(true);
@@ -54,7 +74,7 @@ describe('findings normalisation', () => {
       summary: 'สรุป', population: 'ครู', sample_size: 320,
       key_findings: [{ statement: 'พบผลบวก', direction: 'positive', statistic: 'r = .5' }],
     }, ['abstract_th']);
-    expect(findingsToContext(f)).toBe('สรุป: สรุป\nกลุ่มตัวอย่าง: ครู (n = 320)\nข้อค้นพบ 1 [positive]: พบผลบวก (r = .5)');
+    expect(findingsToContext(f)).toBe('สรุป: สรุป\nประเภทหลักฐาน: other\nกลุ่มตัวอย่าง: ครู (n = 320)\nข้อค้นพบ 1 [positive]: พบผลบวก (r = .5)');
     expect(findingsToContext(normalizeFindings({}, []))).toBe('');
   });
 });
