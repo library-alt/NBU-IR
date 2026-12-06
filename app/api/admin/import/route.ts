@@ -1,11 +1,12 @@
 // app/api/admin/import/route.ts
 // นำเข้า 1 รายการ (จาก CSV หรือหน้า TDC): ปรับค่าตาม Authority Control → ตรวจซ้ำ → สร้าง embedding → บันทึก
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { assertAdmin } from '../../../lib/admin-auth';
 import { z } from 'zod';
 import { loadAuthorityResolver } from '../../../lib/authority/server';
 import { findSimilarByEmbedding } from '../../../lib/duplicates';
 import { getDuplicateThreshold } from '../../../lib/env';
+import { extractFindingsQuietly } from '../../../lib/findings-server';
 import { AppError, handleRouteError, readJson } from '../../../lib/errors';
 import { embedText } from '../../../lib/openai';
 import { getAdminSupabase } from '../../../lib/supabase';
@@ -112,6 +113,8 @@ export async function POST(req: Request) {
       throw error;
     }
 
+    // สกัดข้อค้นพบเบื้องหลัง (หลังตอบกลับแล้ว) — ถ้าล้มเหลว หน้า "ข้อค้นพบ (AI)" จะนับเป็นรอสกัด
+    if (inserted?.id !== undefined) after(() => extractFindingsQuietly(inserted.id));
     return NextResponse.json({ success: true, status: 'success', id: inserted?.id, title: titleTh });
   } catch (err) {
     return handleRouteError(err, 'admin/import');

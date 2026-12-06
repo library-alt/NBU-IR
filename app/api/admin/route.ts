@@ -1,10 +1,12 @@
 // app/api/admin/route.ts
 // GET: ตารางข้อมูล (ค้นหา/กรอง/แบ่งหน้า) | POST: สถิติการนำเข้า | PUT: แก้ไข | DELETE: ลบ
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { assertAdmin } from '../../lib/admin-auth';
 import { loadAuthorityResolver } from '../../lib/authority/server';
 import { isMissingFunction } from '../../lib/db-errors';
 import { AppError, handleRouteError, readJson } from '../../lib/errors';
+import { FINDINGS_SOURCE_FIELDS } from '../../lib/findings';
+import { extractFindingsIfNeeded } from '../../lib/findings-server';
 import { embedText } from '../../lib/openai';
 import { toIlikePattern } from '../../lib/search-query';
 import { getAdminSupabase } from '../../lib/supabase';
@@ -170,6 +172,8 @@ export async function PUT(req: Request) {
       if (error.code === '23505') throw new AppError(409, 'ข้อมูลซ้ำกับรายการอื่น (เช่น DOI หรือชื่อเรื่อง)');
       throw error;
     }
+    // แก้บทคัดย่อ/บทสรุป → สกัดข้อค้นพบใหม่เบื้องหลัง
+    if (FINDINGS_SOURCE_FIELDS.some((f) => f in update)) after(() => extractFindingsIfNeeded(id));
     return NextResponse.json({ success: true, reembedded: 'embedding' in update });
   } catch (err) {
     return handleRouteError(err, 'admin/update');
