@@ -10,6 +10,7 @@ import type { DuplicateCandidate, Thesis } from "../../types/thesis";
 import { extractPdfText } from "../../utils/pdfChunker";
 import { errorMessage, fetchJson } from "../../utils/http";
 import { ChatIndexPanel } from "./ChatIndexPanel";
+import { FindingsPanel } from "./FindingsPanel";
 import { ComboInput } from "./ComboInput";
 import { PossibleDuplicates } from "./PossibleDuplicates";
 
@@ -219,6 +220,8 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
                 disabled={isSummarizing || isIndexing}
               />
             </div>
+
+            <FindingsPanel thesisId={item.id} disabled={busy} />
           </form>
         </div>
 

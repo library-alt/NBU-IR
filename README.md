@@ -48,6 +48,7 @@ npm run dev
 5. `20261205000005_compact_thesis_chunks.sql` — ลดพื้นที่ข้อมูล Chat AI: ลบ ivfflat index ของ `thesis_chunks`, เปลี่ยน embedding เป็น `halfvec(512)`, เพิ่มคอลัมน์ `chapter` / `is_summary` และปรับ `hybrid_search_thesis_chunks` (ต้องใช้ pgvector ≥ 0.7)
 6. `20261205000006_search_relevance.sql` — RPC `match_thesis_ids` (ค้นแบบ Semantic คืนเฉพาะ id + similarity) และ trigram index บนบทคัดย่อ
 7. `20261205000007_security_quality_insights.sql` — RPC `rate_limit_hit` (จำกัดคำขอร่วมกันทุกเซิร์ฟเวอร์), ตาราง `search_logs` + RPC `log_search` / `search_suggestions` / `search_log_summary`, เพิ่ม "ประเภทการวิจัย" ใน Authority control และแปลงปีที่พิมพ์ ค.ศ. → พ.ศ. (เช่น `2020` → `2563`)
+8. `20261206000008_thesis_findings.sql` — คอลัมน์ `findings` (ข้อค้นพบที่ AI สกัด), `findings_version`, `findings_stale`, `findings_updated_at` และ trigger ที่ทำเครื่องหมาย "ต้องสกัดใหม่" เมื่อแก้บทคัดย่อ/บทสรุป
 
 > หมายเหตุ: schema เดิม (`theses`, `thesis_chunks`, `usage_logs`, RPC `match_theses`, `hybrid_search_thesis_chunks`, `get_top_stats_by_date`, view `view_major_counts`) ยังไม่มีไฟล์ SQL ใน repo ควร export จาก Supabase มาเก็บไว้
 
@@ -108,6 +109,18 @@ npm run dev
 
 ทุกรายการได้รหัสถาวร `NBU-IR-000123` (กำหนดโดย trigger, แก้ไขไม่ได้) และลิงก์ถาวร `/pid/NBU-IR-000123` ที่ redirect (308) ไปหน้ารายการ
 ถ้ารายการถูกลบ ลิงก์ถาวรจะแสดงหน้า "ถูกถอนออก" แทน 404 — รองรับ DOI (กรอกในหน้าแก้ไข) และแสดงใน meta `citation_doi` / OAI
+
+### ข้อค้นพบสำคัญ (AI) — `/admin/findings`
+
+AI อ่านบทคัดย่อ (ไทย/อังกฤษ) และบทสรุปของแต่ละเล่ม แล้วสกัดเป็นข้อมูลโครงสร้าง (`app/lib/findings.ts`):
+สรุป 1-2 ประโยค, วัตถุประสงค์, ตัวแปรต้น/ตาม, ประชากร/กลุ่มตัวอย่าง (+ จำนวน), บริบท, ข้อค้นพบ 3-6 ข้อ (ทิศทาง: บวก/ลบ/ไม่พบ/ผสม/พรรณนา + ตัวเลขสถิติ) และข้อเสนอแนะ
+เป็นฐานข้อมูลของการถาม-ตอบจากงานวิจัยหลายเรื่อง (แบบ Consensus) และผู้ช่วยค้นหางานวิจัยในขั้นถัดไป
+
+- หน้าแอดมินแสดงสถานะทั้งคลัง และสกัดทีละชุด (6 เล่ม) หยุด/ทำต่อได้
+- นำเข้ารายการใหม่ → สกัดอัตโนมัติเบื้องหลัง, แก้บทคัดย่อ/บทสรุป → trigger ทำเครื่องหมายแล้วสกัดใหม่อัตโนมัติ
+- หน้าแก้ไขรายการมีกล่อง "ข้อค้นพบสำคัญ (AI)" ดูผลและกดสกัดใหม่ได้
+- เปลี่ยนรูปแบบการสกัด → เพิ่ม `FINDINGS_VERSION` แล้วเล่มเดิมจะถูกนับเป็น "รอสกัด"
+- ค่าใช้จ่ายราว 0.03 บาทต่อเล่ม (gpt-4o-mini)
 
 ### ความปลอดภัย
 
