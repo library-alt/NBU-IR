@@ -2,7 +2,7 @@
 // แสดงข้อค้นพบสำคัญที่ AI สกัด (ให้แอดมินตรวจคุณภาพ)
 "use client";
 
-import { FINDING_DIRECTION_LABELS, type FindingDirection, type ThesisFindings } from "../../lib/findings";
+import { EVIDENCE_TYPE_LABELS, FINDING_DIRECTION_LABELS, type FindingDirection, type ThesisFindings } from "../../lib/findings";
 
 const DIRECTION_STYLES: Record<FindingDirection, string> = {
   positive: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -30,6 +30,11 @@ export function FindingsView({ findings }: { findings: ThesisFindings }) {
   }
   return (
     <div className="space-y-3 text-sm">
+      {findings.evidence_type && (
+        <span className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 border border-violet-200">
+          ประเภทหลักฐาน: {EVIDENCE_TYPE_LABELS[findings.evidence_type] ?? findings.evidence_type}
+        </span>
+      )}
       {findings.summary && <p className="text-slate-800 leading-relaxed">{findings.summary}</p>}
       <div className="space-y-1.5">
         {(findings.population || findings.sample_size) && (

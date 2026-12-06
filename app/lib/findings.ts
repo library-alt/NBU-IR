@@ -5,7 +5,22 @@
 // หลักการ: สกัดเฉพาะสิ่งที่ "เขียนไว้จริง" ในบทคัดย่อ/บทสรุป ห้ามเดา ห้ามเติมตัวเลข
 // เปลี่ยนรูปแบบข้อมูล/คำสั่งเมื่อไร ให้เพิ่ม FINDINGS_VERSION → หน้าแอดมินจะนับเล่มเดิมเป็น "ต้องสกัดใหม่"
 
-export const FINDINGS_VERSION = 1;
+// v2: เพิ่ม evidence_type และเข้มงวดเรื่อง direction/statistic (ตัดสินจากสิ่งที่งานนั้นศึกษาเองเท่านั้น)
+export const FINDINGS_VERSION = 2;
+
+/** ประเภทหลักฐาน: ใช้ถ่วงน้ำหนักตอนสรุปจากหลายงาน (งานทดลอง/สำรวจ ≠ บทความแนวคิด) */
+export const EVIDENCE_TYPES = ['experimental', 'quantitative', 'qualitative', 'mixed_methods', 'development', 'review', 'other'] as const;
+export type EvidenceType = (typeof EVIDENCE_TYPES)[number];
+
+export const EVIDENCE_TYPE_LABELS: Record<EvidenceType, string> = {
+  experimental: 'ทดลอง/กึ่งทดลอง',
+  quantitative: 'เชิงปริมาณ',
+  qualitative: 'เชิงคุณภาพ',
+  mixed_methods: 'ผสานวิธี',
+  development: 'วิจัยและพัฒนา',
+  review: 'บทความวิชาการ/ทบทวนวรรณกรรม',
+  other: 'อื่น ๆ',
+};
 
 /** ทิศทางของผลการวิจัย (ใช้ทำมาตรวัดความเห็นแบบ Consensus) */
 export const FINDING_DIRECTIONS = ['positive', 'negative', 'no_effect', 'mixed', 'descriptive'] as const;
@@ -33,6 +48,8 @@ export interface ThesisFindings {
   version: number;
   /** ข้อความต้นทางไม่พอจะสกัด (เช่น ไม่มีบทคัดย่อ) */
   insufficient: boolean;
+  /** ประเภทหลักฐาน (v2+; ข้อมูล v1 ไม่มี) */
+  evidence_type?: EvidenceType;
   /** สรุปงานวิจัย 1-2 ประโยค */
   summary: string;
   objectives: string[];
@@ -89,19 +106,32 @@ export const FINDINGS_SYSTEM_PROMPT = `คุณเป็นผู้เชี�
 3. เขียนเป็นภาษาไทย (คงศัพท์เทคนิค/ชื่อสถิติภาษาอังกฤษไว้ได้)
 4. "key_findings" แต่ละข้อต้องอ่านเข้าใจได้โดยไม่ต้องอ่านงานวิจัย ระบุตัวแปรและกลุ่มที่ศึกษาให้ชัด
    เช่น "ภาวะผู้นำการเปลี่ยนแปลงของผู้บริหารมีความสัมพันธ์ทางบวกกับประสิทธิผลของสถานศึกษา"
-5. "direction":
-   - positive = พบความสัมพันธ์/อิทธิพลเชิงบวก หรือวิธีการ/โปรแกรมได้ผลดีขึ้นอย่างมีนัยสำคัญ
-   - negative = พบความสัมพันธ์/อิทธิพลเชิงลบ
-   - no_effect = ไม่พบความสัมพันธ์ ไม่แตกต่าง หรือไม่มีนัยสำคัญ
-   - mixed = บางด้านพบ บางด้านไม่พบ
-   - descriptive = ผลเชิงพรรณนา เช่น "อยู่ในระดับมาก" หรือข้อค้นพบเชิงคุณภาพ
-6. "statistic" ใส่เฉพาะตัวเลขที่รายงานไว้จริง เช่น "r = .72, p < .01", "R² = .54", "x̄ = 4.21" ไม่มีให้เป็น null
-7. "key_findings" 3-6 ข้อ เรียงจากสำคัญที่สุด
-8. ถ้าข้อความไม่พอจะสรุปผลการวิจัยได้เลย ให้ "insufficient": true
+5. "evidence_type" ของงานนี้ (ดูจากวิธีวิจัยที่เขียนไว้ และ "ประเภทการวิจัย" ถ้ามี):
+   - experimental = ทดลอง/กึ่งทดลอง เปรียบเทียบก่อน-หลัง หรือกลุ่มทดลองกับกลุ่มควบคุม
+   - quantitative = เก็บข้อมูลเชิงปริมาณเอง เช่น แบบสอบถาม สำรวจ สหสัมพันธ์ ถดถอย
+   - qualitative = เก็บข้อมูลเชิงคุณภาพเอง เช่น สัมภาษณ์ สนทนากลุ่ม สังเกต กรณีศึกษา
+   - mixed_methods = ทั้งเชิงปริมาณและเชิงคุณภาพ
+   - development = วิจัยและพัฒนา สร้าง/พัฒนาระบบ สื่อ รูปแบบ หรือหลักสูตร แล้วประเมินผล
+   - review = บทความวิชาการ ทบทวนวรรณกรรม หรือนำเสนอแนวคิด โดยไม่ได้เก็บข้อมูลเอง
+   - other = ไม่เข้าพวกใดหรือไม่ชัดเจน
+6. "direction" ตัดสินจาก "สิ่งที่งานนี้เก็บข้อมูลและวิเคราะห์เอง" เท่านั้น:
+   - positive / negative = งานนี้ทดสอบหรือเปรียบเทียบเองแล้วพบความสัมพันธ์/อิทธิพล/ผลของวิธีการในทิศทางนั้น
+     (เช่น สหสัมพันธ์ ถดถอย ก่อน-หลังทดลอง หรือข้อค้นพบเชิงคุณภาพจากข้อมูลที่เก็บเองซึ่งระบุชัดว่า X ส่งผลต่อ Y)
+   - no_effect = งานนี้ทดสอบแล้วไม่พบความสัมพันธ์ ไม่แตกต่าง หรือไม่มีนัยสำคัญ
+   - mixed = ในข้อค้นพบเดียวกัน บางด้าน/บางกลุ่มพบผล บางด้านไม่พบ เช่น "แตกต่างกันด้าน A แต่ไม่แตกต่างด้าน B"
+     (ข้อจำกัด ความท้าทาย หรืออุปสรรค "ไม่ใช่" mixed)
+   - descriptive = ระดับหรือสภาพ ("อยู่ในระดับมาก"), รายการปัจจัย/องค์ประกอบ/แนวทาง, ข้อจำกัด/ความท้าทาย,
+     ข้อเสนอเชิงแนวคิด และทุกข้อของงานประเภท review
+   - ถ้าไม่แน่ใจ ให้ใช้ descriptive
+7. "statistic" ใส่เฉพาะตัวเลขที่งานนี้วัดหรือวิเคราะห์เอง เช่น "r = .72, p < .01", "R² = .54", "x̄ = 4.21", "E1/E2 = 82.5/80.3"
+   ห้ามใส่ตัวเลขที่อ้างจากงานหรือรายงานอื่น ไม่มีให้เป็น null
+8. "key_findings" 3-6 ข้อ เรียงจากสำคัญที่สุด
+9. ถ้าข้อความไม่พอจะสรุปผลการวิจัยได้เลย ให้ "insufficient": true
 
 ตอบเป็น JSON เท่านั้น:
 {
   "insufficient": false,
+  "evidence_type": "quantitative",
   "summary": "สรุปงานวิจัย 1-2 ประโยค: ศึกษาอะไร กับใคร พบอะไร",
   "objectives": ["วัตถุประสงค์ข้อ 1", "..."],
   "independent_variables": ["ตัวแปรต้น"],
@@ -159,12 +189,20 @@ function sampleSize(v: unknown): number | null {
   return Number.isInteger(n) && n > 0 && n < 10_000_000 ? n : null;
 }
 
+function evidenceType(v: unknown): EvidenceType {
+  const s = clean(v).toLowerCase().replace(/[\s-]+/g, '_');
+  return (EVIDENCE_TYPES as readonly string[]).includes(s) ? (s as EvidenceType) : 'other';
+}
+
 function direction(v: unknown): FindingDirection {
   const s = clean(v).toLowerCase().replace(/[\s-]+/g, '_');
   return (FINDING_DIRECTIONS as readonly string[]).includes(s) ? (s as FindingDirection) : 'descriptive';
 }
 
 export function normalizeFindings(raw: Record<string, unknown>, sources: ThesisFindings['sources']): ThesisFindings {
+  const evidence = evidenceType(raw.evidence_type);
+  // งานแนวคิด/ทบทวนวรรณกรรมไม่ได้ทดสอบเอง: ทุกข้อเป็นเชิงพรรณนา และตัวเลขที่ปรากฏเป็นของงานอื่น
+  const isReview = evidence === 'review';
   const keyFindings: KeyFinding[] = [];
   for (const item of Array.isArray(raw.key_findings) ? raw.key_findings : []) {
     const obj = (typeof item === 'string' ? { statement: item } : item) as Record<string, unknown> | null;
@@ -172,8 +210,8 @@ export function normalizeFindings(raw: Record<string, unknown>, sources: ThesisF
     if (!statement) continue;
     keyFindings.push({
       statement,
-      direction: direction(obj?.direction),
-      statistic: text(obj?.statistic, 120),
+      direction: isReview ? 'descriptive' : direction(obj?.direction),
+      statistic: isReview ? null : text(obj?.statistic, 120),
       variables: list(obj?.variables, 6),
     });
     if (keyFindings.length >= MAX_ITEMS) break;
@@ -182,6 +220,7 @@ export function normalizeFindings(raw: Record<string, unknown>, sources: ThesisF
   return {
     version: FINDINGS_VERSION,
     insufficient: raw.insufficient === true || (keyFindings.length === 0 && !summary),
+    evidence_type: evidence,
     summary,
     objectives: list(raw.objectives),
     independent_variables: list(raw.independent_variables),
@@ -205,6 +244,7 @@ export function findingsToContext(f: ThesisFindings): string {
   if (f.insufficient) return '';
   const lines = [
     f.summary && `สรุป: ${f.summary}`,
+    f.evidence_type && `ประเภทหลักฐาน: ${f.evidence_type}`,
     f.population && `กลุ่มตัวอย่าง: ${f.population}${f.sample_size ? ` (n = ${f.sample_size})` : ''}`,
     f.independent_variables.length > 0 && `ตัวแปรต้น: ${f.independent_variables.join(', ')}`,
     f.dependent_variables.length > 0 && `ตัวแปรตาม: ${f.dependent_variables.join(', ')}`,
