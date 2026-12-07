@@ -252,6 +252,11 @@ function recordXml(record: MarcRecord): string {
   return `  <record>\n    <leader>${leader}</leader>\n    ${body}\n  </record>`;
 }
 
+/** ระเบียนเดียวเป็น MARCXML (มี namespace ของตัวเอง) — ใช้ใน recordData ของ SRU */
+export function toMarcXmlRecord(record: MarcRecord): string {
+  return recordXml(record).trim().replace(/^<record>/, '<record xmlns="http://www.loc.gov/MARC21/slim">');
+}
+
 export function toMarcXml(records: MarcRecord[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<collection xmlns="http://www.loc.gov/MARC21/slim">\n${records.map(recordXml).join('\n')}\n</collection>\n`;
 }
