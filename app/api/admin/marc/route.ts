@@ -25,6 +25,12 @@ function bangkokDayStart(day: string, addDays = 0): string {
   return d.toISOString();
 }
 
+/** ค้นชื่อเรื่อง/ผู้แต่ง/PID/เลขเรียก — ครอบค่าด้วย "..." ให้มี , ( ) ได้ */
+function textFilter(text: string): string {
+  const v = `"*${text.replace(/[%_*]/g, ' ').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}*"`;
+  return ['title_th', 'title_en', 'author', 'pid', 'call_number'].map((c) => `${c}.ilike.${v}`).join(',');
+}
+
 export async function GET(req: Request) {
   try {
     assertAdmin(req);
@@ -36,11 +42,16 @@ export async function GET(req: Request) {
     const offset = Math.max(0, Number(p.get('offset')) || 0);
     const limit = Math.min(MAX_LIMIT, Math.max(0, Number(p.get('limit') ?? 200) || 0));
     const onlyWithoutCallNumber = p.get('noCallNumber') === '1';
+    const text = (p.get('q') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const ids = (p.get('ids') || '').split(',').filter((v) => /^\d+$/.test(v)).map(Number);
+    if (ids.length > MAX_LIMIT) throw new AppError(400, `เลือกได้ครั้งละไม่เกิน ${MAX_LIMIT} รายการต่อคำขอ`);
 
     let q = getAdminSupabase().from('theses').select(limit > 0 ? MARC_COLUMNS : 'id', { count: 'exact', head: limit === 0 });
     if (from) q = q.gte(dateField, bangkokDayStart(from));
     if (until) q = q.lt(dateField, bangkokDayStart(until, 1));
     if (onlyWithoutCallNumber) q = q.or('call_number.is.null,call_number.eq.');
+    if (text) q = q.or(textFilter(text));
+    if (ids.length) q = q.in('id', ids);
     if (limit > 0) q = q.order('id', { ascending: true }).range(offset, offset + limit - 1);
 
     const { data, count, error } = await q;
