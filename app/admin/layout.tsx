@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FileUp, LogOut, LayoutDashboard, TextSelect, BookUser, CopyCheck, BarChart3, Lightbulb } from "lucide-react";
+import { FileUp, LogOut, LayoutDashboard, TextSelect, BookUser, CopyCheck, BarChart3, Lightbulb, Library } from "lucide-react";
 import { ToastProvider } from "../components/ui/Toaster";
 
 const NAV_ITEMS = [
@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { href: '/admin/duplicates', label: 'ตรวจข้อมูลซ้ำ (AI)', Icon: CopyCheck },
   { href: '/admin/findings', label: 'ข้อค้นพบ (AI)', Icon: Lightbulb },
   { href: '/admin/search-insights', label: 'สถิติคำค้น', Icon: BarChart3 },
+  { href: '/admin/marc', label: 'ส่งออก MARC (MATRIX)', Icon: Library },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
