@@ -4,7 +4,7 @@ import { euRepoType, toOaiDc } from '../app/lib/oai/dc';
 import { OaiError, oaiIdentifier, oaiPageSize, parseOaiIdentifier, parseOaiRequest } from '../app/lib/oai/protocol';
 import { setSpecsFor } from '../app/lib/oai/sets';
 import { decodeToken, encodeToken } from '../app/lib/oai/token';
-import { escapeXml } from '../app/lib/oai/xml';
+import { el, escapeXml } from '../app/lib/oai/xml';
 import type { Thesis } from '../app/types/thesis';
 
 const params = (query: string) => new URLSearchParams(query);
@@ -163,6 +163,17 @@ describe('sets & types', () => {
 describe('XML', () => {
   it('escape และตัดอักขระต้องห้ามของ XML', () => {
     expect(escapeXml(`<a & "b" 'c'>\u0001\u0008ok`)).toBe('&lt;a &amp; &quot;b&quot; &apos;c&apos;&gt;ok');
+  });
+
+  it('เนื้อหา element เขียน E/F เป็น character reference (ThaiLIS/TDC ตัดตัวอักษรนี้ทิ้ง) แต่ attribute ไม่แปลง', () => {
+    expect(el('dc:creator', 'Fu Yingxue')).toBe('<dc:creator>&#70;u Yingxue</dc:creator>');
+    expect(el('error', 'English', { code: 'idDoesNotExist' })).toBe('<error code="idDoesNotExist">&#69;nglish</error>');
+    // ถอดกลับแบบตัวอ่าน XML ได้ข้อความเดิม
+    const xml = toOaiDc({ id: 1, title_en: 'English Reading for Fu', author: 'Fu Yingxue' } as Thesis, 'https://ir.example.ac.th');
+    expect(xml).not.toMatch(/>[^<]*[EF][^<]*</);
+    const decoded = xml.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+    expect(decoded).toContain('English Reading for Fu');
+    expect(decoded).toContain('<dc:creator>Fu Yingxue</dc:creator>');
   });
 
   it('toOaiDc ครบช่องหลัก', () => {
