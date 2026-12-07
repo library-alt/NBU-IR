@@ -6,6 +6,17 @@ import { decodeToken, type ResumptionState } from './token';
 
 export const METADATA_PREFIXES = ['oai_dc'] as const;
 export const PAGE_SIZE = 100;
+/** ขนาดสูงสุดที่ยอมให้ตั้ง (หน้าละ ~5 KB ต่อรายการ — 500 รายการยังต่ำกว่าขีดจำกัดขนาดคำตอบของ Vercel 4.5 MB) */
+export const MAX_PAGE_SIZE = 500;
+
+/**
+ * จำนวนรายการต่อหน้า: ตั้งด้วย env OAI_PAGE_SIZE (ค่าเริ่มต้น 100, ช่วง 10–500)
+ * harvester บางระบบ (เช่น ThaiLIS/TDC) หยุดหลังดึงไม่กี่หน้า หน้าใหญ่ขึ้น = ดึงครบด้วยคำขอน้อยลง
+ */
+export function oaiPageSize(): number {
+  const n = Number(process.env.OAI_PAGE_SIZE);
+  return Number.isInteger(n) ? Math.min(MAX_PAGE_SIZE, Math.max(10, n)) : PAGE_SIZE;
+}
 
 export type OaiErrorCode =
   | 'badArgument' | 'badResumptionToken' | 'badVerb' | 'cannotDisseminateFormat'

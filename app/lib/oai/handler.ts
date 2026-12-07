@@ -5,7 +5,7 @@ import { getSiteUrl, optionalEnv } from '../env';
 import { formatDatestamp } from './dates';
 import { toOaiDc } from './dc';
 import {
-  METADATA_PREFIXES, OaiError, PAGE_SIZE, oaiIdentifier, parseOaiIdentifier, parseOaiRequest, requestAttributes,
+  METADATA_PREFIXES, OaiError, oaiIdentifier, oaiPageSize, parseOaiIdentifier, parseOaiRequest, requestAttributes,
 } from './protocol';
 import {
   countRecords, fetchDeletedPage, fetchThesisPage, getDeletedById, getEarliestDatestamp, getThesisById,
@@ -102,6 +102,7 @@ async function listItems(verb: 'ListIdentifiers' | 'ListRecords', input: Resumpt
   let next: ResumptionState | null = null;
   let deletedState: ResumptionState | null = state.p === 'd' ? state : null;
 
+  const PAGE_SIZE = oaiPageSize();
   if (state.p === 't') {
     const rows = await fetchThesisPage(state, PAGE_SIZE + 1);
     const page = rows.slice(0, PAGE_SIZE);
