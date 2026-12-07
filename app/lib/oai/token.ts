@@ -1,5 +1,8 @@
 // app/lib/oai/token.ts
-// resumptionToken: เก็บสถานะการแบ่งหน้าไว้ในตัว token (stateless) เข้ารหัสแบบ base64url
+// resumptionToken: เก็บสถานะการแบ่งหน้าไว้ในตัว token (stateless)
+// เข้ารหัสเป็น "ตัวเลขล้วน" (ไบต์ละ 3 หลัก) เพราะ harvester บางระบบแก้ token ระหว่างทาง —
+// ThaiLIS/TDC ตัดตัวอักษร "E" และ "F" ทิ้ง ทำให้ token แบบ base64 เสีย ตัวเลขล้วนไม่โดนผลกระทบ
+// ยังถอดรหัส token แบบ base64url รุ่นเดิมได้ (harvester ที่ค้างอยู่กลางทางไม่ล้ม)
 
 export interface ResumptionState {
   /** metadataPrefix */
@@ -23,7 +26,20 @@ export interface ResumptionState {
 }
 
 export function encodeToken(state: ResumptionState): string {
-  return Buffer.from(JSON.stringify({ v: 1, ...state }), 'utf8').toString('base64url');
+  const bytes = Buffer.from(JSON.stringify({ v: 1, ...state }), 'utf8');
+  return Array.from(bytes, (b) => String(b).padStart(3, '0')).join('');
+}
+
+/** token ตัวเลขล้วน (3 หลักต่อไบต์) → JSON; คืน null ถ้าไม่ใช่รูปแบบนี้ */
+function decodeDigits(token: string): string | null {
+  if (!/^\d+$/.test(token) || token.length % 3 !== 0 || token.length > 6000) return null;
+  const bytes: number[] = [];
+  for (let i = 0; i < token.length; i += 3) {
+    const b = Number(token.slice(i, i + 3));
+    if (b > 255) return null;
+    bytes.push(b);
+  }
+  return Buffer.from(bytes).toString('utf8');
 }
 
 /**
@@ -39,10 +55,11 @@ function normalizeToken(raw: string): string {
 }
 
 export function decodeToken(raw: string): ResumptionState | null {
-  const token = normalizeToken(raw);
-  if (!/^[A-Za-z0-9_-]{1,2000}$/.test(token)) return null;
+  const digits = decodeDigits(raw.trim());
+  const token = digits === null ? normalizeToken(raw) : '';
+  if (digits === null && !/^[A-Za-z0-9_-]{1,2000}$/.test(token)) return null;
   try {
-    const obj = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
+    const obj = JSON.parse(digits ?? Buffer.from(token, 'base64url').toString('utf8'));
     if (
       !obj || obj.v !== 1 || typeof obj.m !== 'string' || (obj.p !== 't' && obj.p !== 'd') ||
       typeof obj.c !== 'number' || typeof obj.n !== 'number' || typeof obj.nd !== 'number' ||

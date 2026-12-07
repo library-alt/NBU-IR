@@ -48,9 +48,19 @@ describe('resumptionToken', () => {
     expect(decodeToken('ab$cd')).toBeNull();
   });
 
+  it('token เป็นตัวเลขล้วน: ThaiLIS/TDC ตัดตัวอักษร E/F ทิ้งแล้วก็ยังใช้ได้', () => {
+    const state = { m: 'oai_dc', f: '2026-08-31T17:00:00.000Z', u: '2026-12-06T17:00:01.000Z', p: 't' as const, c: 100, n: 5065, nd: 0, k: '6748' };
+    const token = encodeToken(state);
+    expect(token).toMatch(/^\d+$/);
+    expect(decodeToken(token.replace(/[EF]/g, ''))).toEqual({ ...state, s: undefined });
+    // token เพี้ยน/ไม่ครบ ถูกปฏิเสธ
+    expect(decodeToken(token.slice(0, -1))).toBeNull();
+    expect(decodeToken('999')).toBeNull();
+  });
+
   it('รับ token ที่ harvester ส่งกลับมาเพี้ยนได้ (ช่องว่าง, base64 มาตรฐาน, URL-encode ซ้ำ)', () => {
     const state = { m: 'oai_dc', f: '2026-09-01T00:00:00.000Z', p: 't' as const, k: '14533', c: 100, n: 5065, nd: 12 };
-    const token = encodeToken(state);
+    const token = Buffer.from(JSON.stringify({ v: 1, ...state }), 'utf8').toString('base64url'); // รุ่นเดิม
     const standard = Buffer.from(JSON.stringify({ v: 1, ...state }), 'utf8').toString('base64');
     for (const t of [` ${token}\n`, standard, encodeURIComponent(standard), standard.replace(/\+/g, ' ')]) {
       expect(decodeToken(t)).toMatchObject(state);
