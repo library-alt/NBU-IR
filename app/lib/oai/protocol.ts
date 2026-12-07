@@ -66,7 +66,8 @@ export function parseOaiRequest(params: URLSearchParams): OaiRequest {
   }
 
   if (spec.exclusive && seen.has(spec.exclusive)) {
-    if (seen.size > 1) throw new OaiError('badArgument', `${spec.exclusive} ต้องใช้เพียงอย่างเดียว`);
+    // ตามมาตรฐาน resumptionToken ต้องมาเดี่ยว ๆ แต่ harvester บางระบบ (เช่น ThaiLIS/TDC) ส่ง metadataPrefix/from/set
+    // แนบมาด้วย — ค่าเหล่านั้นอยู่ใน token อยู่แล้ว จึงยอมรับและไม่สนใจ แทนที่จะปฏิเสธทั้งคำขอ
     const token = params.get(spec.exclusive)!;
     if (verb === 'ListSets') throw new OaiError('badResumptionToken', 'รายการ set ไม่มีการแบ่งหน้า');
     const state = decodeToken(token);

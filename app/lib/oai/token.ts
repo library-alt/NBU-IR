@@ -26,7 +26,20 @@ export function encodeToken(state: ResumptionState): string {
   return Buffer.from(JSON.stringify({ v: 1, ...state }), 'utf8').toString('base64url');
 }
 
-export function decodeToken(token: string): ResumptionState | null {
+/**
+ * ทำให้ token ที่ harvester ส่งกลับมา "เพี้ยน" ใช้ได้: ช่องว่างหัวท้าย, ถูก URL-encode ซ้ำ,
+ * แปลงเป็น base64 แบบมาตรฐาน (+ / =) หรือ "+" กลายเป็นช่องว่างระหว่างทาง
+ */
+function normalizeToken(raw: string): string {
+  let t = raw.trim();
+  if (/%[0-9A-Fa-f]{2}/.test(t)) {
+    try { t = decodeURIComponent(t); } catch { /* ใช้ค่าเดิม */ }
+  }
+  return t.replace(/[+ ]/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeToken(raw: string): ResumptionState | null {
+  const token = normalizeToken(raw);
   if (!/^[A-Za-z0-9_-]{1,2000}$/.test(token)) return null;
   try {
     const obj = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));

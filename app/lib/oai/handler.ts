@@ -161,6 +161,8 @@ export async function handleOaiRequest(params: URLSearchParams, baseUrl: string)
     req = parseOaiRequest(params);
   } catch (err) {
     if (err instanceof OaiError) {
+      // บันทึกคำขอที่ถูกปฏิเสธ (ดูได้ใน Vercel Logs) เพื่อตรวจว่า harvester ส่งอะไรมา
+      console.warn(`[oai] ${err.code}: ${params.toString().slice(0, 600)}`);
       // badVerb/badArgument: ห้ามใส่อาร์กิวเมนต์ใน <request>
       const attrs = err.code === 'badVerb' || err.code === 'badArgument' ? null : requestAttributes(params);
       return xmlResponse(envelope(baseUrl, attrs, errorBody(err.code, err.message)));
