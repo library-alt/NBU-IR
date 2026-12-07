@@ -47,6 +47,15 @@ describe('resumptionToken', () => {
     expect(decodeToken(Buffer.from('{"v":2}').toString('base64url'))).toBeNull();
     expect(decodeToken('ab$cd')).toBeNull();
   });
+
+  it('รับ token ที่ harvester ส่งกลับมาเพี้ยนได้ (ช่องว่าง, base64 มาตรฐาน, URL-encode ซ้ำ)', () => {
+    const state = { m: 'oai_dc', f: '2026-09-01T00:00:00.000Z', p: 't' as const, k: '14533', c: 100, n: 5065, nd: 12 };
+    const token = encodeToken(state);
+    const standard = Buffer.from(JSON.stringify({ v: 1, ...state }), 'utf8').toString('base64');
+    for (const t of [` ${token}\n`, standard, encodeURIComponent(standard), standard.replace(/\+/g, ' ')]) {
+      expect(decodeToken(t)).toMatchObject(state);
+    }
+  });
 });
 
 describe('parseOaiRequest', () => {
@@ -74,9 +83,13 @@ describe('parseOaiRequest', () => {
   });
 
   it('resumptionToken ต้องใช้อย่างเดียว และต้องถูกต้อง', () => {
-    expectOaiError('verb=ListRecords&resumptionToken=abc&metadataPrefix=oai_dc', 'badArgument');
+    expectOaiError('verb=ListRecords&resumptionToken=abc&metadataPrefix=oai_dc', 'badResumptionToken');
     expectOaiError('verb=ListRecords&resumptionToken=abc', 'badResumptionToken');
     expectOaiError('verb=ListSets&resumptionToken=abc', 'badResumptionToken');
+    // ThaiLIS/TDC แนบ metadataPrefix/from มากับ token: ยอมรับ และใช้สถานะจาก token
+    const tdc = encodeToken({ m: 'oai_dc', p: 't', k: '50', c: 100, n: 300, nd: 0 });
+    expect(parseOaiRequest(params(`verb=ListRecords&resumptionToken=${tdc}&metadataPrefix=oai_dc&from=2026-09-01`)))
+      .toMatchObject({ verb: 'ListRecords', fromToken: true, state: { k: '50', c: 100 } });
     const token = encodeToken({ m: 'oai_dc', p: 'd', k: '9', c: 100, n: 120, nd: 30 });
     const req = parseOaiRequest(params(`verb=ListIdentifiers&resumptionToken=${token}`));
     expect(req).toMatchObject({ verb: 'ListIdentifiers', fromToken: true, state: { p: 'd', k: '9', c: 100 } });
