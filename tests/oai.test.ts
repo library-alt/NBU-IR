@@ -51,7 +51,9 @@ describe('resumptionToken', () => {
   it('token เป็นตัวเลขล้วน: ThaiLIS/TDC ตัดตัวอักษร E/F ทิ้งแล้วก็ยังใช้ได้', () => {
     const state = { m: 'oai_dc', f: '2026-08-31T17:00:00.000Z', u: '2026-12-06T17:00:01.000Z', p: 't' as const, c: 100, n: 5065, nd: 0, k: '6748' };
     const token = encodeToken(state);
-    expect(token).toMatch(/^\d+$/);
+    expect(token).toMatch(/^t\d+$/);
+    // token ตัวเลขล้วนจาก deploy ก่อนหน้า (ไม่มี "t") ยังใช้ได้
+    expect(decodeToken(token.slice(1))).toEqual({ ...state, s: undefined });
     expect(decodeToken(token.replace(/[EF]/g, ''))).toEqual({ ...state, s: undefined });
     // token เพี้ยน/ไม่ครบ ถูกปฏิเสธ
     expect(decodeToken(token.slice(0, -1))).toBeNull();
