@@ -17,12 +17,14 @@ const NAV_ITEMS = [
   { href: '/admin/marc', label: 'ส่งออก MARC (MATRIX)', Icon: Library },
 ];
 
+// หน้าแอดมินออกแบบไว้สำหรับโหมดสว่างเท่านั้น: ถ้าผู้ใช้เปิดโหมดมืดที่หน้าเว็บหลัก (next-themes ตั้ง color-scheme: dark)
+// ช่องกรอกจะได้ตัวอักษรสีอ่อนบนพื้นขาวจนมองไม่เห็น จึงบังคับ color-scheme: light และสีตัวอักษรไว้ที่นี่
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
 
   if (pathname === '/admin/login') {
-    return <ToastProvider><div className="min-h-screen bg-slate-50">{children}</div></ToastProvider>;
+    return <ToastProvider><div className="min-h-screen bg-slate-50 text-slate-800 [color-scheme:light]">{children}</div></ToastProvider>;
   }
 
   const handleLogout = async () => {
@@ -32,7 +34,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <ToastProvider>
-      <div className="flex h-screen bg-slate-100">
+      <div className="flex h-screen bg-slate-100 text-slate-800 [color-scheme:light]">
         {/* Sidebar */}
         <aside className="w-64 bg-white border-r border-slate-200 flex flex-col shadow-sm">
           <div className="h-16 flex items-center justify-center border-b border-slate-100">
