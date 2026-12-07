@@ -23,6 +23,7 @@ npm run dev
 | `NEXT_PUBLIC_SITE_URL` | แนะนำ | URL หลักของเว็บ (ใช้ใน sitemap, PID, OAI-PMH) ค่าเริ่มต้น `https://nbu-ir.vercel.app` |
 | `OAI_ADMIN_EMAIL` | – | อีเมลผู้ดูแลใน OAI-PMH `Identify` |
 | `OAI_REPOSITORY_IDENTIFIER` | – | ส่วน `repositoryIdentifier` ของ OAI identifier (ค่าเริ่มต้น = hostname ของเว็บ) |
+| `OAI_PAGE_SIZE` | – | จำนวนรายการต่อหน้าของ OAI-PMH (10–500, ค่าเริ่มต้น 100) — เพิ่มถ้า harvester หยุดหลังดึงไม่กี่หน้า |
 | `DUPLICATE_SIMILARITY_THRESHOLD` | – | ค่า similarity ที่ถือว่าอาจซ้ำตอนนำเข้า (ค่าเริ่มต้น `0.95`) |
 | `SEMANTIC_MIN_SIMILARITY` | – | ค้นแบบ Semantic: similarity ขั้นต่ำที่แสดง (ค่าเริ่มต้น `0.25`) |
 | `SEMANTIC_MAX_RESULTS` | – | ค้นแบบ Semantic: จำนวนผลลัพธ์สูงสุด (ค่าเริ่มต้น `200`) |

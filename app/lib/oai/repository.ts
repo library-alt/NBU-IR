@@ -3,7 +3,6 @@
 import 'server-only';
 import type { Thesis } from '../../types/thesis';
 import { getPublicSupabase } from '../supabase';
-import { THESIS_DETAIL_SELECT } from '../thesis';
 import { findSet } from './sets';
 import type { ResumptionState } from './token';
 
@@ -14,6 +13,15 @@ export interface DeletedRecord {
 }
 
 export type OaiThesis = Thesis & { id: string | number; updated_at: string };
+
+/**
+ * เฉพาะคอลัมน์ที่ Dublin Core / header ใช้ — ไม่ดึง ai_summary, สถิติ ฯลฯ ที่ใหญ่และไม่ได้ส่งออก
+ * (หน้าละหลายร้อยรายการ ดึงเกินจะช้าจน harvester หมดเวลา)
+ */
+const OAI_SELECT = [
+  'id', 'pid', 'doi', 'created_at', 'updated_at', 'title_th', 'title_en', 'author', 'advisor_1', 'advisor_2', 'advisor_3',
+  'keywords', 'major', 'abstract_th', 'abstract_en', 'publish_year', 'resource_type', 'education_level', 'drive_url', 'tdc_url',
+].join(', ');
 
 /** ข้อผิดพลาดจาก PostgREST เมื่อ id ไม่ใช่ชนิดที่ถูกต้อง (เช่นส่งตัวอักษรให้คอลัมน์ bigint) */
 function isInvalidInput(error: { code?: string } | null): boolean {
@@ -51,7 +59,7 @@ export async function countRecords(state: ResumptionState): Promise<{ total: num
 }
 
 export async function fetchThesisPage(state: ResumptionState, limit: number): Promise<OaiThesis[]> {
-  let q = thesisQuery(state, THESIS_DETAIL_SELECT).order('id', { ascending: true }).limit(limit);
+  let q = thesisQuery(state, OAI_SELECT).order('id', { ascending: true }).limit(limit);
   if (state.k) q = q.gt('id', state.k);
   const { data, error } = await q;
   if (error) throw error;
@@ -67,7 +75,7 @@ export async function fetchDeletedPage(state: ResumptionState, limit: number): P
 }
 
 export async function getThesisById(id: string): Promise<OaiThesis | null> {
-  const { data, error } = await getPublicSupabase().from('theses').select(THESIS_DETAIL_SELECT).eq('id', id).maybeSingle();
+  const { data, error } = await getPublicSupabase().from('theses').select(OAI_SELECT).eq('id', id).maybeSingle();
   if (isInvalidInput(error)) return null;
   if (error) throw error;
   return data as unknown as OaiThesis | null;

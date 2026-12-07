@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatDatestamp, parseOaiDate, untilExclusive } from '../app/lib/oai/dates';
 import { euRepoType, toOaiDc } from '../app/lib/oai/dc';
-import { OaiError, oaiIdentifier, parseOaiIdentifier, parseOaiRequest } from '../app/lib/oai/protocol';
+import { OaiError, oaiIdentifier, oaiPageSize, parseOaiIdentifier, parseOaiRequest } from '../app/lib/oai/protocol';
 import { setSpecsFor } from '../app/lib/oai/sets';
 import { decodeToken, encodeToken } from '../app/lib/oai/token';
 import { escapeXml } from '../app/lib/oai/xml';
@@ -66,6 +66,26 @@ describe('resumptionToken', () => {
     const standard = Buffer.from(JSON.stringify({ v: 1, ...state }), 'utf8').toString('base64');
     for (const t of [` ${token}\n`, standard, encodeURIComponent(standard), standard.replace(/\+/g, ' ')]) {
       expect(decodeToken(t)).toMatchObject(state);
+    }
+  });
+});
+
+describe('oaiPageSize', () => {
+  it('อ่านจาก OAI_PAGE_SIZE และจำกัดช่วง 10-500', () => {
+    const old = process.env.OAI_PAGE_SIZE;
+    try {
+      delete process.env.OAI_PAGE_SIZE;
+      expect(oaiPageSize()).toBe(100);
+      process.env.OAI_PAGE_SIZE = '400';
+      expect(oaiPageSize()).toBe(400);
+      process.env.OAI_PAGE_SIZE = '5000';
+      expect(oaiPageSize()).toBe(500);
+      process.env.OAI_PAGE_SIZE = '1';
+      expect(oaiPageSize()).toBe(10);
+      process.env.OAI_PAGE_SIZE = 'abc';
+      expect(oaiPageSize()).toBe(100);
+    } finally {
+      if (old === undefined) delete process.env.OAI_PAGE_SIZE; else process.env.OAI_PAGE_SIZE = old;
     }
   });
 });
