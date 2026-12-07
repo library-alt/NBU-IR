@@ -133,6 +133,15 @@ AI อ่านบทคัดย่อ (ไทย/อังกฤษ) และ
 - เพิ่ม 246 ชื่อภาษาอังกฤษ, 502 หมายเหตุวิทยานิพนธ์, 520 บทคัดย่อ, 653 คำสำคัญ, 700 อาจารย์ที่ปรึกษา, 856 ลิงก์ถาวร
 - 035 `(NBU-IR)NBU-IR-000123` ใช้เป็น matchpoint ใน Koha (ตั้ง "Ignore incoming record" เมื่อพบรายการเดิม → นำเข้าซ้ำไม่เกิดรายการซ้ำ)
 
+### SRU (Z39.50 ผ่าน HTTP) — `/sru`
+
+ให้ MATRIX/Koha ค้นและดึงระเบียน MARCXML ไปลงรายการทีละเล่ม (Cataloging → New from Z39.50/SRU) — Z39.50 แบบดั้งเดิม (TCP พอร์ต 210) รันบน Vercel ไม่ได้ จึงใช้ SRU 1.1/1.2
+- operation: `explain`, `searchRetrieve` (สูงสุด 50 ระเบียนต่อครั้ง) · ภาษาค้น CQL: `and` / `or` / `not`, วงเล็บ, relation `=` `all` `any` `==` `exact`
+- index: `any`, `title`, `author`, `advisor`, `subject`, `abstract`, `callnumber`, `pid`, `year` (รับชื่อ `dc.*` / `bath.*` ด้วย)
+- ตั้งค่าใน Koha: Administration → Z39.50/SRU servers → New SRU server — Hostname `https://nbu-ir.vercel.app`, Port `443`, Database `sru`, Syntax MARC21, Encoding utf8,
+  Additional SRU options `sru=get,sru_version=1.1`, Search fields mapping: Title→`title`, Author→`author`, Subject→`subject`, Keyword→`any`, LC call number→`callnumber`, Control number→`pid`
+- ทดสอบ: `https://<site>/sru?operation=searchRetrieve&version=1.1&query=title%3D%22การพัฒนา%22&maximumRecords=2`
+
 ### ความปลอดภัย
 
 - แอดมินใช้ cookie ที่มีลายเซ็น HMAC-SHA256 + วันหมดอายุ (8 ชั่วโมง) ปลอมหรือแก้ไขไม่ได้
