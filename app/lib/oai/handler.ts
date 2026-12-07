@@ -193,10 +193,15 @@ export async function handleOaiRequest(params: URLSearchParams, baseUrl: string)
         break;
       default:
         body = await listItems(req.verb, req.state, req.fromToken, repoId, siteUrl);
+        // บันทึกการเก็บเกี่ยวแต่ละหน้า (ดูใน Vercel Logs ว่า harvester ดึงถึงหน้าไหน)
+        console.info(`[oai] ${req.verb} ok cursor=${req.state.c} records=${(body.match(/<header[ >]/g) || []).length} next=${/<resumptionToken[^>]*>[^<]+</.test(body) ? 'yes' : 'no'}`);
     }
     return xmlResponse(envelope(baseUrl, attrs, body));
   } catch (err) {
-    if (err instanceof OaiError) return xmlResponse(envelope(baseUrl, attrs, errorBody(err.code, err.message)));
+    if (err instanceof OaiError) {
+      console.warn(`[oai] ${err.code}: ${params.toString().slice(0, 600)}`);
+      return xmlResponse(envelope(baseUrl, attrs, errorBody(err.code, err.message)));
+    }
     console.error('[oai]', err);
     return new Response('OAI-PMH: internal error', { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }

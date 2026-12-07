@@ -2,6 +2,7 @@
 // resumptionToken: เก็บสถานะการแบ่งหน้าไว้ในตัว token (stateless)
 // เข้ารหัสเป็น "ตัวเลขล้วน" (ไบต์ละ 3 หลัก) เพราะ harvester บางระบบแก้ token ระหว่างทาง —
 // ThaiLIS/TDC ตัดตัวอักษร "E" และ "F" ทิ้ง ทำให้ token แบบ base64 เสีย ตัวเลขล้วนไม่โดนผลกระทบ
+// ขึ้นต้นด้วย "t" เพื่อไม่ให้ตัวอ่าน XML ของ harvester แปลงเป็นตัวเลข (ตัวเลข ~400 หลักจะกลายเป็น Infinity/1.2e+389)
 // ยังถอดรหัส token แบบ base64url รุ่นเดิมได้ (harvester ที่ค้างอยู่กลางทางไม่ล้ม)
 
 export interface ResumptionState {
@@ -27,11 +28,12 @@ export interface ResumptionState {
 
 export function encodeToken(state: ResumptionState): string {
   const bytes = Buffer.from(JSON.stringify({ v: 1, ...state }), 'utf8');
-  return Array.from(bytes, (b) => String(b).padStart(3, '0')).join('');
+  return `t${Array.from(bytes, (b) => String(b).padStart(3, '0')).join('')}`;
 }
 
 /** token ตัวเลขล้วน (3 หลักต่อไบต์) → JSON; คืน null ถ้าไม่ใช่รูปแบบนี้ */
-function decodeDigits(token: string): string | null {
+function decodeDigits(raw: string): string | null {
+  const token = raw.replace(/^t/i, '');
   if (!/^\d+$/.test(token) || token.length % 3 !== 0 || token.length > 6000) return null;
   const bytes: number[] = [];
   for (let i = 0; i < token.length; i += 3) {
