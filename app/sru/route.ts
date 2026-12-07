@@ -34,9 +34,17 @@ async function handle(req: Request, params: URLSearchParams) {
   try {
     await enforceRateLimit(req, RATE_LIMITS.search);
     const siteUrl = getSiteUrl();
-    return xml(await handleSru(params, { search, siteUrl, host: new URL(siteUrl).host }));
+    const body = await handleSru(params, { search, siteUrl, host: new URL(siteUrl).host });
+    // บันทึกทุกคำขอ (ดูใน Vercel Logs ค้น "[sru]") — ช่วยตรวจว่า MATRIX/Koha ส่งอะไรมา และได้ผลกี่รายการ
+    const hits = body.match(/<numberOfRecords>(\d+)</)?.[1] ?? '-';
+    const diag = body.match(/diagnostic\/1\/(\d+)/)?.[1];
+    console.info(`[sru] ${params.toString()} hits=${hits}${diag ? ` diagnostic=${diag}` : ''} ua=${req.headers.get('user-agent') ?? '-'}`);
+    return xml(body);
   } catch (err) {
-    if (err instanceof AppError && err.status === 429) return xml('<?xml version="1.0"?><error>Too many requests</error>', 429);
+    if (err instanceof AppError && err.status === 429) {
+      console.warn(`[sru] rate limited: ${params.toString()}`);
+      return xml('<?xml version="1.0"?><error>Too many requests</error>', 429);
+    }
     console.error('[sru]', err);
     return xml('<?xml version="1.0"?><error>SRU internal error</error>', 500);
   }
