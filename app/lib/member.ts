@@ -80,3 +80,29 @@ export function safeNextPath(value: string | null | undefined): string {
   if (/[\r\n]/.test(value)) return '/';
   return value.slice(0, 500);
 }
+
+// ---- ตรวจว่าเปิดผู้ให้บริการ Google ใน Supabase แล้วหรือยัง (จำผลไว้ 5 นาที) ----
+let googleEnabledCache: { value: boolean; at: number } | null = null;
+const PROVIDER_CACHE_MS = 5 * 60 * 1000;
+
+/**
+ * true = เปิดแล้ว, false = ยังไม่เปิด, null = ตรวจไม่ได้ (ให้ลองเข้าสู่ระบบตามปกติ)
+ * ใช้ GET /auth/v1/settings ของ Supabase (ข้อมูลสาธารณะ บอกว่าเปิดผู้ให้บริการใดไว้บ้าง)
+ */
+export async function isGoogleProviderEnabled(now = Date.now()): Promise<boolean | null> {
+  if (googleEnabledCache && now - googleEnabledCache.at < PROVIDER_CACHE_MS) return googleEnabledCache.value;
+  try {
+    const res = await fetch(`${requireEnv('NEXT_PUBLIC_SUPABASE_URL').replace(/\/+$/, '')}/auth/v1/settings`, {
+      headers: { apikey: requireEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY') },
+      signal: AbortSignal.timeout(5000),
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { external?: Record<string, unknown> };
+    const value = body.external?.google === true;
+    googleEnabledCache = { value, at: now };
+    return value;
+  } catch {
+    return null;
+  }
+}
