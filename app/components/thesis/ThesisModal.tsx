@@ -5,6 +5,7 @@ import { useState } from "react";
 import { X, Download, ExternalLink, Bookmark, Tag, Share2, Check, FlaskConical } from "lucide-react";
 import { Thesis } from "../../types/thesis";
 import type { Dictionary } from "../../constants";
+import { FavoriteButton } from "../member/FavoriteButton";
 
 interface ThesisModalProps {
   thesis: Thesis;
@@ -194,6 +195,7 @@ export function ThesisModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <FavoriteButton thesisId={thesis.id} t={t} withLabel className="py-2.5" />
             {thesis.drive_url && (
               <a href={getDirectDownloadUrl(thesis.drive_url)} onClick={() => onTrackStat(thesis.id, 'download')} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl transition-colors shadow-sm text-sm">
                 <Download className="w-4 h-4" /> ดาวน์โหลดเอกสาร

@@ -4,6 +4,7 @@ import "./globals.css";
 
 // ⭐️ เปลี่ยนมา Import จากไฟล์ที่เราสร้างใหม่แทน
 import { ThemeProvider } from "./components/theme-provider";
+import { MemberProvider } from "./components/member/MemberProvider";
 
 const notoSansThai = Noto_Sans_Thai({ subsets: ["thai", "latin"] });
 
@@ -22,7 +23,7 @@ export default function RootLayout({
     <html lang="th" suppressHydrationWarning>
       <body className={notoSansThai.className}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          {children}
+          <MemberProvider>{children}</MemberProvider>
         </ThemeProvider>
       </body>
     </html>

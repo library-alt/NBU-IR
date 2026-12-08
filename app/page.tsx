@@ -18,6 +18,7 @@ import { toDriveDirectDownload, toDrivePreview } from "./utils/drive";
 
 // Components
 import { ThesisCard } from "./components/thesis/ThesisCard";
+import { UserMenu } from "./components/member/UserMenu";
 import { ThesisModal } from "./components/thesis/ThesisModal";
 import { StatsModal } from "./components/thesis/StatsModal";
 import { AISummaryModal } from "./components/thesis/AISummaryModal";
@@ -141,6 +142,7 @@ export default function Home() {
       </div>
 
       <div className="absolute top-6 right-6 z-50 flex items-center gap-3">
+        <UserMenu t={t} />
         <div className="relative" ref={langMenuRef}>
           <button onClick={() => setShowLangMenu(!showLangMenu)} className="flex items-center justify-center w-10 h-10 rounded-full border shadow-sm font-extrabold text-sm uppercase bg-white dark:bg-slate-900 dark:border-slate-700 text-slate-700 dark:text-slate-300">{lang}</button>
           {showLangMenu && (

@@ -1,6 +1,12 @@
 // constants/index.ts
 export const DICT = {
   th: {
+    login: "เข้าสู่ระบบด้วย Google",
+    logout: "ออกจากระบบ",
+    myFavorites: "รายการที่ถูกใจ",
+    addFavorite: "ถูกใจ (บันทึกไว้)",
+    removeFavorite: "เลิกถูกใจ",
+    loginToSave: "เข้าสู่ระบบด้วย Google เพื่อบันทึกรายการที่ถูกใจ",
     recentItems: "ข้อมูลเข้าใหม่ (20 เล่มล่าสุด)",
     searchPlaceholder: "พิมพ์คำค้นหา...",
     advancedSearch: "ค้นหาขั้นสูง",
@@ -73,6 +79,12 @@ export const DICT = {
     }
   },
   en: {
+    login: "Sign in with Google",
+    logout: "Sign out",
+    myFavorites: "My favorites",
+    addFavorite: "Save to favorites",
+    removeFavorite: "Remove from favorites",
+    loginToSave: "Sign in with Google to save favorites",
     recentItems: "Recent Uploads (Latest 20)",
     searchPlaceholder: "Type to search...",
     advancedSearch: "Advanced Search",
@@ -145,6 +157,12 @@ export const DICT = {
     }
   },
   ch: {
+    login: "使用 Google 登录",
+    logout: "退出登录",
+    myFavorites: "我的收藏",
+    addFavorite: "收藏",
+    removeFavorite: "取消收藏",
+    loginToSave: "使用 Google 登录以保存收藏",
     recentItems: "最新收录 (最新20篇)",
     searchPlaceholder: "输入搜索内容...",
     advancedSearch: "高级搜索",

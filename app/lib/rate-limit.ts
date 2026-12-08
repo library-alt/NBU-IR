@@ -23,6 +23,8 @@ export const RATE_LIMITS = {
   aiSearch: { name: 'ai-search', limit: 40, windowSeconds: 60, shared: true },
   search: { name: 'search', limit: 120, windowSeconds: 60 },
   suggest: { name: 'suggest', limit: 180, windowSeconds: 60 },
+  memberAuth: { name: 'member-auth', limit: 30, windowSeconds: 10 * 60 },
+  favorites: { name: 'favorites', limit: 120, windowSeconds: 60 },
 } satisfies Record<string, RateLimitRule>;
 
 // ---- ตัวนับในหน่วยความจำ (fixed window) ----

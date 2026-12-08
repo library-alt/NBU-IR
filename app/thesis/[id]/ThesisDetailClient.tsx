@@ -12,6 +12,8 @@ import { ThesisChatModal } from "../../components/thesis/ThesisChatModal";
 import { AISummaryModal } from "../../components/thesis/AISummaryModal";
 import { toDriveDirectDownload } from "../../utils/drive";
 import { doiUrl } from "../../lib/pid";
+import { FavoriteButton } from "../../components/member/FavoriteButton";
+import { UserMenu } from "../../components/member/UserMenu";
 
 interface Props {
   thesis: Thesis;
@@ -62,9 +64,12 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
           <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-blue-600 hover:text-blue-700 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-2.5 rounded-xl shadow-sm hover:shadow transition-all">
             <ArrowLeft className="w-4 h-4" /> กลับสู่หน้าสืบค้นหลัก
           </Link>
-          <button onClick={() => setShowQRCode(true)} className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3.5 py-2 rounded-xl shadow-sm hover:bg-slate-50 transition-colors">
-            <QrCode className="w-4 h-4 text-blue-600" /> QR Code ประจำเล่ม
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setShowQRCode(true)} className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3.5 py-2 rounded-xl shadow-sm hover:bg-slate-50 transition-colors">
+              <QrCode className="w-4 h-4 text-blue-600" /> QR Code ประจำเล่ม
+            </button>
+            <UserMenu />
+          </div>
         </div>
 
         {/* รายละเอียดหลัก */}
@@ -171,6 +176,8 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
               <button onClick={() => setShowCitation(!showCitation)} className="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold px-4 py-2.5 rounded-xl hover:bg-slate-50 text-sm shadow-sm transition-all">
                 <Quote className="w-4 h-4 text-amber-500" /> อ้างอิง
               </button>
+
+              <FavoriteButton thesisId={thesis.id} withLabel className="py-2.5 shadow-sm" />
 
               <button onClick={() => copyText(persistentLink, 'share')} className="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold px-4 py-2.5 rounded-xl hover:bg-slate-50 text-sm shadow-sm transition-all">
                 {copiedId === 'share' ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <Share2 className="w-4 h-4 text-purple-500" />}

@@ -160,6 +160,23 @@ AI อ่านบทคัดย่อ (ไทย/อังกฤษ) และ
 - ระบบจัดกลุ่มค่าที่คล้ายกัน (ตัดคำนำหน้า เช่น ดร., ผศ., นาย, Dr. แล้วเทียบด้วย Dice + Levenshtein)
 - กดรวม → แก้ไขข้อมูลเดิมทั้งหมด และบันทึกเป็นกฎ เพื่อแปลงค่าอัตโนมัติตอนนำเข้า/แก้ไขในอนาคต
 
+### สมาชิก (เข้าสู่ระบบด้วย Google) + รายการที่ถูกใจ — `/favorites`
+
+- ปุ่ม "เข้าสู่ระบบด้วย Google" มุมขวาบน · ปุ่มหัวใจในผลการค้นหา หน้าต่างรายละเอียด และหน้า `/thesis/[id]`
+- ทำงานฝั่งเซิร์ฟเวอร์ทั้งหมดผ่าน Supabase Auth (PKCE): session อยู่ใน cookie `httpOnly` ไม่มี key/token ในเบราว์เซอร์
+- ตาราง `user_favorites` มี RLS: ผู้ใช้เห็น/เพิ่ม/ลบได้เฉพาะของตัวเอง (migration `20261208000009_user_favorites.sql`)
+- กันการโจมตี: ตรวจ Origin ของคำขอเปลี่ยนข้อมูล (CSRF), ปลายทางหลังล็อกอินต้องเป็น path ในเว็บเดียวกัน (open redirect), rate limit, จำกัด 1,000 รายการต่อคน
+
+**ตั้งค่าครั้งแรก**
+1. Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application)
+   - Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`
+   - OAuth consent screen: ตั้งชื่อแอป/โลโก้ และเปลี่ยนสถานะเป็น In production
+2. Supabase → Authentication → Sign In / Providers → Google: เปิดใช้ แล้วใส่ Client ID / Client Secret
+3. Supabase → Authentication → URL Configuration
+   - Site URL: `https://nbu-ir.vercel.app`
+   - Redirect URLs: `https://nbu-ir.vercel.app/auth/callback` (และ `http://localhost:3000/auth/callback` สำหรับพัฒนา)
+4. รัน migration `20261208000009_user_favorites.sql`
+
 ### ตรวจจับข้อมูลซ้ำด้วย embedding — `/admin/duplicates`
 
 - ตอนนำเข้า (CSV / TDC) ระบบเทียบ embedding กับรายการเดิม ถ้าคล้ายเกินเกณฑ์จะตอบ `409 possible_duplicate` ให้ผู้ใช้ยืนยันก่อน (ส่ง `force: true` เพื่อบันทึกต่อ)

@@ -7,3 +7,8 @@ type DbError = { code?: string | null } | null | undefined;
 export function isMissingFunction(error: DbError): boolean {
   return error?.code === 'PGRST202' || error?.code === '42883';
 }
+
+/** ข้อมูลซ้ำกับ unique / primary key ที่มีอยู่แล้ว */
+export function isUniqueViolation(error: DbError): boolean {
+  return error?.code === '23505';
+}
