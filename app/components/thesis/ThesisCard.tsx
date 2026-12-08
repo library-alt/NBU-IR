@@ -4,6 +4,7 @@ import { Thesis } from "../../types/thesis";
 import type { Dictionary } from "../../constants";
 import { Highlight } from "../ui/Highlight";
 import { containsAny, snippetAround } from "../../utils/highlight";
+import { FavoriteButton } from "../member/FavoriteButton";
 
 interface ThesisCardProps {
   item: Thesis; 
@@ -149,6 +150,8 @@ export function ThesisCard({
               <span>AI สรุป</span>
             </button>
           )}
+
+          <FavoriteButton thesisId={item.id} t={t} className="flex-none" />
 
           {item.drive_url && (
             <a href={getDirectDownloadUrl(item.drive_url)} onClick={() => onTrackStat(item.id, 'download')} className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 rounded-xl transition-colors shadow-sm text-sm">

@@ -10,7 +10,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: ['/', '/oai', '/pid/'],
-        disallow: ['/admin/', '/api/'], // ⭐️ ปิดกั้นไม่ให้บอทเข้าไปยุ่งกับหน้าแอดมินและ API
+        disallow: ['/admin/', '/api/', '/auth/', '/favorites'], // ⭐️ ปิดกั้นไม่ให้บอทเข้าไปยุ่งกับหน้าแอดมินและ API
       },
       {
         userAgent: 'Googlebot-Scholar', // ⭐️ เปิดไฟเขียวพิเศษให้หุ่นยนต์ Google Scholar โดยเฉพาะ
