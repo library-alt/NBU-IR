@@ -127,7 +127,7 @@ export default function MarcExportPage() {
     <div className="p-6 md:p-8 space-y-6 max-w-5xl">
       <div>
         <h2 className="text-2xl font-extrabold text-slate-800 flex items-center gap-2"><Library className="w-6 h-6 text-blue-600" /> ส่งออก MARC 21 (MATRIX)</h2>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-slate-600 mt-1">
           สร้างไฟล์ระเบียนบรรณานุกรม MARC 21 (UTF-8) ไปนำเข้าระบบห้องสมุดอัตโนมัติ MATRIX / Koha — มีเลขเรียก (090), บทคัดย่อ (520),
           ชื่อภาษาอังกฤษ (246), อาจารย์ที่ปรึกษา (700), ลิงก์คลังปัญญา (856) และรหัสถาวร (035) ไว้จับคู่ ไม่รวมข้อมูลตัวเล่ม (952)
         </p>
@@ -163,7 +163,7 @@ export default function MarcExportPage() {
           <input type="checkbox" checked={noCallNumber} onChange={(e) => setNoCallNumber(e.target.checked)} />
           เฉพาะรายการที่ยังไม่มีเลขเรียก (มักเป็นรายการที่ยังไม่ได้ลงรายการใน MATRIX)
         </label>
-        <p className="text-xs text-slate-400">ไม่ระบุวันที่และคำค้น = ทั้งคลัง · กด “แสดงรายการ” เพื่อเลือกเฉพาะรายการที่ต้องการ — ถ้ามีรายการที่เลือกไว้ ปุ่มดาวน์โหลดจะส่งออกเฉพาะรายการที่เลือก</p>
+        <p className="text-xs text-slate-500">ไม่ระบุวันที่และคำค้น = ทั้งคลัง · กด “แสดงรายการ” เพื่อเลือกเฉพาะรายการที่ต้องการ — ถ้ามีรายการที่เลือกไว้ ปุ่มดาวน์โหลดจะส่งออกเฉพาะรายการที่เลือก</p>
 
         <div className="flex flex-wrap gap-2">
           <button onClick={() => loadList(0)} disabled={busy !== ""} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
@@ -262,7 +262,7 @@ export default function MarcExportPage() {
           <li>เลือกกฎจับคู่ที่สร้างไว้ · Action if matching record found: <b>Ignore incoming record</b> (ไม่ทับระเบียนที่บรรณารักษ์ลงรายการไว้) · if no match: <b>Add incoming record</b> · Item processing: <b>Ignore items</b></li>
           <li>ตรวจรายการที่ stage แล้วในหน้า <b>Manage staged MARC records</b> ก่อนกด <b>Import this batch into the catalog</b> — นำเข้าผิดยังกด Undo ได้</li>
         </ol>
-        <p className="text-xs text-slate-400">แนะนำให้ทดลองกับไฟล์ช่วงวันที่สั้น ๆ (ไม่กี่รายการ) ก่อนนำเข้าทั้งคลัง</p>
+        <p className="text-xs text-slate-500">แนะนำให้ทดลองกับไฟล์ช่วงวันที่สั้น ๆ (ไม่กี่รายการ) ก่อนนำเข้าทั้งคลัง</p>
       </section>
     </div>
   );

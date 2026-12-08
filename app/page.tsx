@@ -32,6 +32,8 @@ const subscribeNoop = () => () => {};
 
 export default function Home() {
   const [lang, setLang] = useState<Lang>('th');
+  // ภาษาของหน้า (โปรแกรมอ่านหน้าจออ่านออกเสียงถูกภาษา — WCAG 3.1.1)
+  useEffect(() => { document.documentElement.lang = lang === 'ch' ? 'zh' : lang; }, [lang]);
   const t = DICT[lang];
   const SEARCH_FIELDS = getSearchFields(t);
 
@@ -96,7 +98,7 @@ export default function Home() {
   const isDark = resolvedTheme === 'dark';
 
   return (
-    <main className={`min-h-screen flex flex-col relative overflow-x-hidden transition-colors duration-500 ${isDark ? 'bg-[#080d1a]' : 'bg-slate-50'} ${searchData.hasSearched ? 'justify-start pt-10' : 'justify-center'}`}>
+    <main id="main" tabIndex={-1} className={`min-h-screen flex flex-col relative overflow-x-hidden transition-colors duration-500 ${isDark ? 'bg-[#080d1a]' : 'bg-slate-50'} ${searchData.hasSearched ? 'justify-start pt-10' : 'justify-center'}`}>
       
       {/* ⭐️ สไตล์ 3D ของปุ่มทั้ง 2 และการปรับฟอนต์ (ยิงตรงผ่าน CSS บราวเซอร์ ไม่พึ่งพาคลาส Tailwind) */}
       <style dangerouslySetInnerHTML={{ __html: `
@@ -122,7 +124,7 @@ export default function Home() {
       ` }} />
 
       <div className="absolute top-6 left-6 z-50">
-        <button onClick={() => setIsSidebarOpen(true)} className="flex items-center justify-center w-10 h-10 rounded-full border shadow-md transition-all duration-300 bg-white hover:bg-slate-100 text-slate-700 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300">
+        <button aria-label={t.a11yMenu} aria-expanded={isSidebarOpen} onClick={() => setIsSidebarOpen(true)} className="flex items-center justify-center w-10 h-10 rounded-full border shadow-md transition-all duration-300 bg-white hover:bg-slate-100 text-slate-700 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300">
           <Menu className="w-5 h-5" />
         </button>
       </div>
@@ -132,7 +134,7 @@ export default function Home() {
         <div className="p-6 flex flex-col h-full">
           <div className="flex justify-between items-center mb-8 border-b border-slate-100 dark:border-slate-800 pb-4">
             <h2 className="font-extrabold text-xl text-blue-700 dark:text-blue-400">NBU SEARCH</h2>
-            <button onClick={() => setIsSidebarOpen(false)} className="p-2 hover:bg-red-100 text-slate-500 hover:text-red-500 rounded-full transition-colors"><X className="w-5 h-5" /></button>
+            <button aria-label={t.a11yCloseMenu} onClick={() => setIsSidebarOpen(false)} className="p-2 hover:bg-red-100 text-slate-500 hover:text-red-500 rounded-full transition-colors"><X className="w-5 h-5" /></button>
           </div>
           <nav className="flex flex-col gap-3">
             <button onClick={() => { setIsSidebarOpen(false); searchData.handleReset(); }} className="flex items-center gap-3 w-full p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 text-blue-700 font-bold hover:bg-blue-100"><HomeIcon className="w-5 h-5" /> {t.home}</button>
@@ -144,7 +146,7 @@ export default function Home() {
       <div className="absolute top-6 right-6 z-50 flex items-center gap-3">
         <UserMenu t={t} />
         <div className="relative" ref={langMenuRef}>
-          <button onClick={() => setShowLangMenu(!showLangMenu)} className="flex items-center justify-center w-10 h-10 rounded-full border shadow-sm font-extrabold text-sm uppercase bg-white dark:bg-slate-900 dark:border-slate-700 text-slate-700 dark:text-slate-300">{lang}</button>
+          <button aria-label={`${lang.toUpperCase()} – ${t.a11yLanguage}`} aria-haspopup="menu" aria-expanded={showLangMenu} onClick={() => setShowLangMenu(!showLangMenu)} className="flex items-center justify-center w-10 h-10 rounded-full border shadow-sm font-extrabold text-sm uppercase bg-white dark:bg-slate-900 dark:border-slate-700 text-slate-700 dark:text-slate-300">{lang}</button>
           {showLangMenu && (
             <div className="absolute top-12 right-0 bg-white dark:bg-slate-800 border border-slate-200 rounded-xl shadow-lg py-2 w-24 flex flex-col items-center z-50">
               {['th','en','ch'].map(l => (
@@ -153,8 +155,8 @@ export default function Home() {
             </div>
           )}
         </div>
-        <button onClick={() => setFontSizeIndex(p => (p + 1) % 3)} className="w-10 h-10 rounded-full border shadow-sm flex items-center justify-center bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300"><Type className="w-5 h-5" /></button>
-        <button onClick={() => setTheme(isDark ? 'light' : 'dark')} className="w-10 h-10 rounded-full border shadow-md flex items-center justify-center bg-white dark:bg-slate-900 text-slate-700">
+        <button aria-label={t.a11yFontSize} onClick={() => setFontSizeIndex(p => (p + 1) % 3)} className="w-10 h-10 rounded-full border shadow-sm flex items-center justify-center bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300"><Type className="w-5 h-5" /></button>
+        <button aria-label={t.a11yTheme} aria-pressed={isDark} onClick={() => setTheme(isDark ? 'light' : 'dark')} className="w-10 h-10 rounded-full border shadow-md flex items-center justify-center bg-white dark:bg-slate-900 text-slate-700">
           {isDark ? <Sun className="w-5 h-5 text-amber-500" /> : <Moon className="w-5 h-5 text-indigo-600" />}
         </button>
       </div>
@@ -176,9 +178,9 @@ export default function Home() {
                 </div>
                 
                 <div className="order-2 sm:order-1 flex items-center gap-2 w-full sm:w-auto">
-                  <button type="button" onClick={() => {if(!searchData.showAdvanced && searchData.extraQueries.length === 0) searchData.setExtraQueries([{text: "", operator: "AND", field: "all"}]); searchData.setShowAdvanced(!searchData.showAdvanced); searchData.setSearchMode("Keyword");}} className={`p-2 rounded-full transition-transform duration-300 ${searchData.showAdvanced ? 'bg-indigo-100 text-indigo-700 rotate-45' : 'bg-gray-100 text-gray-500 hover:text-black dark:bg-slate-800 dark:text-slate-400 dark:hover:text-white'}`}><Plus className="w-5 h-5" /></button>
+                  <button aria-label={t.a11yAdvanced} aria-expanded={searchData.showAdvanced} type="button" onClick={() => {if(!searchData.showAdvanced && searchData.extraQueries.length === 0) searchData.setExtraQueries([{text: "", operator: "AND", field: "all"}]); searchData.setShowAdvanced(!searchData.showAdvanced); searchData.setSearchMode("Keyword");}} className={`p-2 rounded-full transition-transform duration-300 ${searchData.showAdvanced ? 'bg-indigo-100 text-indigo-700 rotate-45' : 'bg-gray-100 text-gray-500 hover:text-black dark:bg-slate-800 dark:text-slate-400 dark:hover:text-white'}`}><Plus className="w-5 h-5" /></button>
                   <div className="relative flex-1 sm:flex-none sm:border-r sm:pr-2 border-gray-200 dark:border-slate-700">
-                    <select value={searchData.searchField} onChange={e => searchData.setSearchField(e.target.value)} className="w-full appearance-none bg-indigo-50 dark:bg-indigo-900/30 rounded-xl sm:rounded-none outline-none pr-8 pl-3 py-2 text-sm font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
+                    <select aria-label={t.a11ySearchField} value={searchData.searchField} onChange={e => searchData.setSearchField(e.target.value)} className="w-full appearance-none bg-indigo-50 dark:bg-indigo-900/30 rounded-xl sm:rounded-none outline-none pr-8 pl-3 py-2 text-sm font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
                       {SEARCH_FIELDS.map(f => <option key={f.value} value={f.value} className="bg-white dark:bg-slate-900">{f.label}</option>)}
                     </select>
                     <ChevronDown className="w-4 h-4 text-indigo-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -187,14 +189,14 @@ export default function Home() {
 
                 <div className="order-3 flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto sm:border-l sm:pl-3 border-gray-300 dark:border-slate-700">
                   <div className="relative flex-1 sm:flex-none">
-                    <select value={searchData.searchMode} onChange={e => { searchData.setSearchMode(e.target.value); if(e.target.value === "Semantic") searchData.setShowAdvanced(false); }} disabled={searchData.showAdvanced} className={`w-full appearance-none outline-none pr-8 pl-3 py-3 sm:py-2.5 text-sm font-bold rounded-xl cursor-pointer ${searchData.showAdvanced ? 'bg-slate-50 text-slate-400 dark:bg-slate-800/50 dark:text-slate-500' : 'bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-300'}`}>
+                    <select aria-label={t.a11ySearchMode} value={searchData.searchMode} onChange={e => { searchData.setSearchMode(e.target.value); if(e.target.value === "Semantic") searchData.setShowAdvanced(false); }} disabled={searchData.showAdvanced} className={`w-full appearance-none outline-none pr-8 pl-3 py-3 sm:py-2.5 text-sm font-bold rounded-xl cursor-pointer ${searchData.showAdvanced ? 'bg-slate-50 text-slate-400 dark:bg-slate-800/50 dark:text-slate-500' : 'bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-300'}`}>
                       <option value="Hybrid" className="bg-white dark:bg-slate-900">{t.modeHybrid}</option><option value="Keyword" className="bg-white dark:bg-slate-900">Keyword</option><option value="Semantic" className="bg-white dark:bg-slate-900">Semantic (AI)</option>
                     </select>
                     <ChevronDown className={`w-4 h-4 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${searchData.showAdvanced ? 'text-slate-300 dark:text-slate-600' : 'text-purple-500'}`} />
                   </div>
                   <div className="flex gap-2">
-                    <button type="button" onClick={searchData.handleReset} className="p-3 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-xl text-gray-600 dark:text-gray-300"><RotateCcw className="w-5 h-5" /></button>
-                    <button type="submit" disabled={searchData.isLoading} className="p-3 bg-blue-600 hover:bg-blue-700 rounded-xl text-white disabled:opacity-50 shadow-md">
+                    <button aria-label={t.a11yReset} title={t.a11yReset} type="button" onClick={searchData.handleReset} className="p-3 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-xl text-gray-600 dark:text-gray-300"><RotateCcw className="w-5 h-5" /></button>
+                    <button aria-label={t.a11ySearch} type="submit" disabled={searchData.isLoading} className="p-3 bg-blue-600 hover:bg-blue-700 rounded-xl text-white disabled:opacity-50 shadow-md">
                       {searchData.isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" />}
                     </button>
                   </div>
@@ -205,18 +207,18 @@ export default function Home() {
                 <div className="p-5 space-y-4 bg-gray-50/50 dark:bg-slate-900/50 rounded-b-3xl">
                   {searchData.extraQueries.map((q, index) => (
                     <div key={index} className="flex flex-col sm:flex-row items-center gap-3 bg-slate-100 dark:bg-slate-800 p-2.5 rounded-2xl shadow-inner border border-slate-200 dark:border-slate-700">
-                      <select value={q.operator} onChange={(e) => {const n=[...searchData.extraQueries]; n[index].operator=e.target.value; searchData.setExtraQueries(n);}} className="w-full sm:w-24 px-3 py-2.5 rounded-xl text-sm font-bold bg-white text-slate-900 border border-slate-200 outline-none cursor-pointer">
+                      <select aria-label={t.a11yOperator} value={q.operator} onChange={(e) => {const n=[...searchData.extraQueries]; n[index].operator=e.target.value; searchData.setExtraQueries(n);}} className="w-full sm:w-24 px-3 py-2.5 rounded-xl text-sm font-bold bg-white text-slate-900 border border-slate-200 outline-none cursor-pointer">
                         <option value="AND">AND</option><option value="OR">OR</option><option value="NOT">NOT</option>
                       </select>
                       <div className="relative w-full sm:w-48">
-                        <select value={q.field} onChange={(e) => {const n=[...searchData.extraQueries]; n[index].field=e.target.value; searchData.setExtraQueries(n);}} className="w-full appearance-none bg-white text-slate-900 pl-3 pr-8 py-2.5 text-sm font-bold border border-slate-200 rounded-xl outline-none cursor-pointer">
+                        <select aria-label={t.a11ySearchField} value={q.field} onChange={(e) => {const n=[...searchData.extraQueries]; n[index].field=e.target.value; searchData.setExtraQueries(n);}} className="w-full appearance-none bg-white text-slate-900 pl-3 pr-8 py-2.5 text-sm font-bold border border-slate-200 rounded-xl outline-none cursor-pointer">
                           {SEARCH_FIELDS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
                         </select>
                         <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
                       <div className="flex-1 flex w-full">
-                        <input type="text" value={q.text} onChange={(e) => {const n=[...searchData.extraQueries]; n[index].text=e.target.value; searchData.setExtraQueries(n);}} placeholder="..." className="w-full px-4 bg-white text-slate-900 border border-slate-200 rounded-xl outline-none placeholder-slate-400" />
-                        <button type="button" onClick={() => {const n=[...searchData.extraQueries]; n.splice(index,1); searchData.setExtraQueries(n);}} className="ml-2 p-2.5 text-red-500 bg-white border border-red-100 hover:bg-red-50 rounded-xl transition-colors shadow-sm"><Minus className="w-5 h-5" /></button>
+                        <input type="text" aria-label={t.a11ySearchText} value={q.text} onChange={(e) => {const n=[...searchData.extraQueries]; n[index].text=e.target.value; searchData.setExtraQueries(n);}} placeholder="..." className="w-full px-4 bg-white text-slate-900 border border-slate-200 rounded-xl outline-none placeholder-slate-400" />
+                        <button aria-label={t.a11yRemoveField} type="button" onClick={() => {const n=[...searchData.extraQueries]; n.splice(index,1); searchData.setExtraQueries(n);}} className="ml-2 p-2.5 text-red-500 bg-white border border-red-100 hover:bg-red-50 rounded-xl transition-colors shadow-sm"><Minus className="w-5 h-5" /></button>
                       </div>
                     </div>
                   ))}
@@ -249,7 +251,7 @@ export default function Home() {
                     searchData.fetchRecentItems();
                     setTimeout(() => document.getElementById('results-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
                   }} 
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 px-8 rounded-2xl flex items-center gap-3 btn-3d-green cursor-pointer"
+                  className="bg-emerald-700 hover:bg-emerald-500 text-white font-bold py-3.5 px-8 rounded-2xl flex items-center gap-3 btn-3d-green cursor-pointer"
                 >
                   <Sparkles className="w-5 h-5 text-amber-300" /> {t.recentItems || "ข้อมูลเข้าใหม่ (20 เล่มล่าสุด)"}
                 </button>
@@ -306,10 +308,10 @@ export default function Home() {
           <div className="w-full flex flex-col gap-4 mb-6 px-5 py-4 bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-gray-200 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-4">
-                <p className="font-semibold text-slate-500 whitespace-nowrap">{t.found} <span className="text-blue-600 font-bold text-xl">{searchData.totalResults}</span>{searchData.isRefreshing && <Loader2 className="inline w-4 h-4 ml-2 animate-spin text-blue-500" />} {t.items}</p>
+                <p className="font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">{t.found} <span className="text-blue-600 font-bold text-xl">{searchData.totalResults}</span>{searchData.isRefreshing && <Loader2 className="inline w-4 h-4 ml-2 animate-spin text-blue-500" />} {t.items}</p>
                 <div className="hidden sm:flex items-center gap-2 pl-4 border-l h-6 shrink-0 border-slate-200 dark:border-slate-700">
-                  <span className="text-sm text-slate-500">{t.showPerPage}</span>
-                  <select value={searchData.itemsPerPage} onChange={e => searchData.setItemsPerPage(Number(e.target.value))} className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 outline-none font-bold text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <span className="text-sm text-slate-500 dark:text-slate-400">{t.showPerPage}</span>
+                  <select aria-label={t.a11yPerPage} value={searchData.itemsPerPage} onChange={e => searchData.setItemsPerPage(Number(e.target.value))} className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 outline-none font-bold text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
                     <option value={10}>10</option><option value={20}>20</option><option value={50}>50</option><option value={100}>100</option>
                   </select>
                 </div>
@@ -318,7 +320,7 @@ export default function Home() {
               <div className="flex flex-row items-center gap-3">
                 <div className="relative flex items-center bg-slate-50 dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-full px-4 py-2">
                   <ArrowUpDown className="w-4 h-4 text-slate-500 mr-2" />
-                  <select value={searchData.searchMode === "Semantic" ? "relevance" : searchData.sortBy} onChange={e => searchData.setSortBy(e.target.value)} disabled={searchData.searchMode === "Semantic"} className="bg-transparent outline-none text-sm font-bold cursor-pointer disabled:opacity-50 dark:text-white">
+                  <select aria-label={t.a11ySort} value={searchData.searchMode === "Semantic" ? "relevance" : searchData.sortBy} onChange={e => searchData.setSortBy(e.target.value)} disabled={searchData.searchMode === "Semantic"} className="bg-transparent outline-none text-sm font-bold cursor-pointer disabled:opacity-50 dark:text-white">
                     <option value="relevance" className="dark:bg-slate-800">{t.sortRelevance}</option><option value="newest" className="dark:bg-slate-800">{t.sortNewest}</option><option value="oldest" className="dark:bg-slate-800">{t.sortOldest}</option><option value="alphabeticalAsc" className="dark:bg-slate-800">{t.sortAlphaAsc}</option><option value="alphabeticalDesc" className="dark:bg-slate-800">{t.sortAlphaDesc}</option>
                   </select>
                 </div>
@@ -331,13 +333,13 @@ export default function Home() {
             <div className="w-full flex flex-col gap-2">
               {searchData.refineQueries.map((q, index) => (
                 <div key={index} className="flex items-center gap-2">
-                  {index > 0 && <select value={q.operator} onChange={e => {const n=[...searchData.refineQueries]; n[index].operator=e.target.value; searchData.setRefineQueries(n);}} className="bg-slate-100 dark:bg-slate-800 rounded-xl px-3 py-2.5 outline-none text-sm font-bold border border-slate-200 dark:border-slate-700"><option value="AND">AND</option></select>}
+                  {index > 0 && <select aria-label={t.a11yOperator} value={q.operator} onChange={e => {const n=[...searchData.refineQueries]; n[index].operator=e.target.value; searchData.setRefineQueries(n);}} className="bg-slate-100 dark:bg-slate-800 rounded-xl px-3 py-2.5 outline-none text-sm font-bold border border-slate-200 dark:border-slate-700"><option value="AND">AND</option></select>}
                   <div className="flex items-center border border-gray-200 dark:border-slate-700 rounded-l-2xl bg-slate-50 dark:bg-slate-950">
-                    <select value={q.field} onChange={e => {const n=[...searchData.refineQueries]; n[index].field=e.target.value; searchData.setRefineQueries(n);}} className="bg-transparent px-4 py-2.5 text-sm outline-none font-bold text-indigo-600 dark:text-indigo-400 cursor-pointer">{SEARCH_FIELDS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}</select>
+                    <select aria-label={t.a11ySearchField} value={q.field} onChange={e => {const n=[...searchData.refineQueries]; n[index].field=e.target.value; searchData.setRefineQueries(n);}} className="bg-transparent px-4 py-2.5 text-sm outline-none font-bold text-indigo-600 dark:text-indigo-400 cursor-pointer">{SEARCH_FIELDS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}</select>
                   </div>
-                  <input type="text" value={q.text} onChange={e => {const n=[...searchData.refineQueries]; n[index].text=e.target.value; searchData.setRefineQueries(n);}} placeholder={index===0 ? t.searchInResults : '...'} className="flex-1 bg-slate-50 dark:bg-slate-950 border-y border-r border-gray-200 dark:border-slate-700 rounded-r-2xl px-4 py-2.5 text-base outline-none text-slate-900 dark:text-white placeholder-slate-400" />
-                  {index === 0 ? <button onClick={() => searchData.setRefineQueries([...searchData.refineQueries, {text: '', field: 'all', operator: 'AND'}])} className="p-3 text-blue-600 bg-blue-50 dark:bg-blue-900/30 rounded-full hover:bg-blue-100 transition-colors shadow-sm cursor-pointer"><Plus className="w-4 h-4" /></button> 
-                               : <button onClick={() => {const n=[...searchData.refineQueries]; n.splice(index,1); searchData.setRefineQueries(n);}} className="p-3 text-red-600 bg-red-50 dark:bg-red-900/20 rounded-full hover:bg-red-100 transition-colors shadow-sm cursor-pointer"><Minus className="w-4 h-4" /></button>}
+                  <input type="text" aria-label={index===0 ? t.searchInResults : t.a11ySearchText} value={q.text} onChange={e => {const n=[...searchData.refineQueries]; n[index].text=e.target.value; searchData.setRefineQueries(n);}} placeholder={index===0 ? t.searchInResults : '...'} className="flex-1 bg-slate-50 dark:bg-slate-950 border-y border-r border-gray-200 dark:border-slate-700 rounded-r-2xl px-4 py-2.5 text-base outline-none text-slate-900 dark:text-white placeholder-slate-400" />
+                  {index === 0 ? <button aria-label={t.a11yAddRefine} onClick={() => searchData.setRefineQueries([...searchData.refineQueries, {text: '', field: 'all', operator: 'AND'}])} className="p-3 text-blue-600 bg-blue-50 dark:bg-blue-900/30 rounded-full hover:bg-blue-100 transition-colors shadow-sm cursor-pointer"><Plus className="w-4 h-4" /></button> 
+                               : <button aria-label={t.a11yRemoveField} onClick={() => {const n=[...searchData.refineQueries]; n.splice(index,1); searchData.setRefineQueries(n);}} className="p-3 text-red-600 bg-red-50 dark:bg-red-900/20 rounded-full hover:bg-red-100 transition-colors shadow-sm cursor-pointer"><Minus className="w-4 h-4" /></button>}
                 </div>
               ))}
             </div>
@@ -518,9 +520,9 @@ export default function Home() {
           {!searchData.isLoading && searchData.totalPages > 1 && (
             <div className="flex justify-end mt-8 pt-6 border-t border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-1">
-                <button onClick={() => searchData.setCurrentPage(p => Math.max(1, p-1))} disabled={searchData.currentPage===1} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 disabled:opacity-50"><ChevronLeft className="w-5 h-5" /></button>
+                <button aria-label={`${t.page} ${searchData.currentPage - 1}`} onClick={() => searchData.setCurrentPage(p => Math.max(1, p-1))} disabled={searchData.currentPage===1} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 disabled:opacity-50"><ChevronLeft className="w-5 h-5" /></button>
                 <div className="flex items-center gap-1 px-3"><span className="text-sm font-bold text-blue-600 dark:text-blue-400">{t.page} {searchData.currentPage}</span><span className="text-sm text-slate-500 dark:text-slate-400">{t.of} {searchData.totalPages}</span></div>
-                <button onClick={() => searchData.setCurrentPage(p => Math.min(searchData.totalPages, p+1))} disabled={searchData.currentPage===searchData.totalPages} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 disabled:opacity-50"><ChevronRight className="w-5 h-5" /></button>
+                <button aria-label={`${t.page} ${searchData.currentPage + 1}`} onClick={() => searchData.setCurrentPage(p => Math.min(searchData.totalPages, p+1))} disabled={searchData.currentPage===searchData.totalPages} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 disabled:opacity-50"><ChevronRight className="w-5 h-5" /></button>
               </div>
             </div>
           )}
