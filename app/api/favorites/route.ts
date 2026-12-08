@@ -10,6 +10,7 @@ import { AppError, handleRouteError, readJson } from '../../lib/errors';
 import { assertSameOrigin, requireMember } from '../../lib/member';
 import { RATE_LIMITS, enforceRateLimit } from '../../lib/rate-limit';
 import { isUniqueViolation } from '../../lib/db-errors';
+import { getPublicSupabase } from '../../lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +42,9 @@ export async function GET(req: Request) {
     if (!full) return NextResponse.json({ ids: rows.map((r) => r.thesis_id) }, noStore);
     if (rows.length === 0) return NextResponse.json({ items: [] }, noStore);
 
-    const theses = await supabase.from('theses').select(THESIS_COLUMNS).in('id', rows.map((r) => r.thesis_id));
+    // ข้อมูลงานวิจัยเป็นข้อมูลสาธารณะ: อ่านด้วยสิทธิ์เดียวกับหน้าอื่นของเว็บ (anon)
+    // ไม่ใช้สิทธิ์ผู้ใช้ เพราะนโยบาย RLS ของ theses อาจเปิดให้อ่านเฉพาะ anon
+    const theses = await getPublicSupabase().from('theses').select(THESIS_COLUMNS).in('id', rows.map((r) => r.thesis_id));
     if (theses.error) throw theses.error;
     const byId = new Map((theses.data ?? []).map((t) => [String((t as { id: unknown }).id), t]));
     const items = rows
