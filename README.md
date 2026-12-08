@@ -177,6 +177,28 @@ AI อ่านบทคัดย่อ (ไทย/อังกฤษ) และ
    - Redirect URLs: `https://nbu-ir.vercel.app/auth/callback` (และ `http://localhost:3000/auth/callback` สำหรับพัฒนา)
 4. รัน migration `20261208000009_user_favorites.sql`
 
+### ส่งออกรายการอ้างอิง (BibTeX / RIS) — `/cite/[id]?format=ris|bibtex`
+
+- หน้ารายการ → ปุ่ม "อ้างอิง" มีปุ่มดาวน์โหลด RIS (EndNote / Zotero / Mendeley) และ BibTeX (LaTeX / JabRef)
+- หน้า "รายการที่ถูกใจ" ส่งออกทั้งหมด (หรือเฉพาะที่ค้นพบ) เป็นไฟล์เดียว
+- ปีเป็น ค.ศ., ผู้แต่ง 1 ค่าต่อคน, อาจารย์ที่ปรึกษา (RIS `A3`), DOI ถ้ามี ไม่งั้น URL ถาวร (PID) — โค้ดอยู่ที่ `app/lib/citation.ts`
+- `?inline=1` แสดงเป็นข้อความในเบราว์เซอร์แทนการดาวน์โหลด
+
+### FAIR Signposting
+
+หน้า `/thesis/[id]` มี `<link>` แบบมีชนิดใน `<head>` ให้เครื่องมืออัตโนมัติ (FAIR checker, OpenAIRE, Zotero) อ่านได้:
+`cite-as` (DOI หรือ URL ถาวร), `type` (schema.org AboutPage + Thesis/ScholarlyArticle), `item` (ไฟล์ PDF),
+`describedby` (RIS, BibTeX, Dublin Core ผ่าน OAI-PMH) — และไฟล์ `/cite/...` ส่ง header `Link: <หน้ารายการ>; rel="describes"` กลับ (`app/lib/signposting.ts`)
+
+### การเข้าถึง (WCAG 2.1 AA)
+
+- ตรวจด้วย axe-core ทุกหน้าหลักทั้งโหมดสว่าง/มืด (หน้าแรก, ผลค้นหา, หน้าต่างรายละเอียด, สถิติ, `/thesis/[id]`, `/favorites`, หน้าแอดมิน) — 0 ข้อผิดพลาด
+- ปุ่มไอคอน/ช่องเลือกทุกตัวมีชื่อ (3 ภาษา), ความต่างสีตัวอักษร ≥ 4.5:1, `lang` ของหน้าเปลี่ยนตามภาษาที่เลือก และข้อความภาษาอังกฤษมี `lang="en"`
+- ลิงก์ "ข้ามไปยังเนื้อหาหลัก" (กด Tab ครั้งแรก), เส้นโฟกัสชัดเจนเมื่อใช้แป้นพิมพ์, ชื่อเรื่องในผลค้นหาเป็นปุ่มที่กด Enter ได้
+- หน้าต่างป๊อปอัปใช้ `useDialog` (`app/hooks/useDialog.ts`): `role="dialog"`, กด Esc ปิด, Tab วนในหน้าต่าง, คืนโฟกัสเมื่อปิด
+- เคารพการตั้งค่า "ลดการเคลื่อนไหว" ของระบบปฏิบัติการ
+- เมื่อเพิ่มหน้า/ปุ่มใหม่: ปุ่มที่มีแต่ไอคอนต้องมี `aria-label`, ข้อความสีเทาบนพื้นขาวใช้อย่างน้อย `text-slate-500` (บนพื้น `slate-100` ใช้ `slate-600`) และในโหมดมืดใช้ `dark:text-slate-400`
+
 ### ตรวจจับข้อมูลซ้ำด้วย embedding — `/admin/duplicates`
 
 - ตอนนำเข้า (CSV / TDC) ระบบเทียบ embedding กับรายการเดิม ถ้าคล้ายเกินเกณฑ์จะตอบ `409 possible_duplicate` ให้ผู้ใช้ยืนยันก่อน (ส่ง `force: true` เพื่อบันทึกต่อ)

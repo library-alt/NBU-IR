@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { useDialog } from "../../hooks/useDialog";
 import { X, Sparkles, Copy, CheckCircle2, ArrowRight, Printer, Download } from "lucide-react";
 import { Thesis } from "../../types/thesis";
 
@@ -26,6 +27,8 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
     window.print();
   };
 
+  const { dialogProps } = useDialog(onClose);
+
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md animate-in fade-in">
       
@@ -47,7 +50,7 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
         }
       `}} />
 
-      <div className="bg-white dark:bg-slate-900 w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-rose-100 dark:border-rose-950/40 relative">
+      <div {...dialogProps("ai-summary-title")} className="bg-white dark:bg-slate-900 w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-rose-100 dark:border-rose-950/40 relative">
         
         {/* Header สไตล์ AI Research Fellow */}
         <div className="p-6 md:p-8 bg-gradient-to-r from-red-500/10 via-rose-500/10 to-indigo-500/10 border-b border-rose-100 dark:border-slate-800 flex justify-between items-start no-print">
@@ -56,7 +59,7 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
               <Sparkles className="w-3.5 h-3.5 text-amber-200 animate-pulse" />
               Academic AI Executive Summary
             </div>
-            <h2 className="font-extrabold text-slate-900 dark:text-white text-lg md:text-2xl leading-snug">
+            <h2 id="ai-summary-title" className="font-extrabold text-slate-900 dark:text-white text-lg md:text-2xl leading-snug">
               {thesis.title_th}
             </h2>
             {thesis.title_en && (
@@ -71,6 +74,7 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
             </div>
           </div>
           <button 
+            aria-label="ปิด / Close" 
             onClick={onClose} 
             className="p-2 bg-white dark:bg-slate-800 text-slate-400 hover:text-red-500 rounded-full shadow-sm hover:bg-red-50 transition-all shrink-0 ml-4 cursor-pointer"
           >

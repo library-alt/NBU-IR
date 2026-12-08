@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useDialog } from "../../hooks/useDialog";
 import { X, BarChart2, Download, Eye, Loader2 } from "lucide-react";
 import type { Dictionary } from "../../constants";
 
@@ -74,24 +75,26 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
     loadStats();
   }, [statTimeframe, statStartMonth, statEndMonth, statYear]);
 
+  const { dialogProps } = useDialog(onClose);
+
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800">
+      <div {...dialogProps("stats-title")} className="bg-white dark:bg-slate-900 w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800">
         <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
-          <h2 className="font-extrabold text-xl flex items-center gap-2 text-slate-800 dark:text-white">
+          <h2 id="stats-title" className="font-extrabold text-xl flex items-center gap-2 text-slate-800 dark:text-white">
             <BarChart2 className="text-blue-600" /> {t.stats}
           </h2>
-          <button onClick={onClose} className="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors">
-            <X className="w-5 h-5 text-slate-500" />
+          <button aria-label="ปิด / Close" onClick={onClose} className="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors">
+            <X className="w-5 h-5 text-slate-600 dark:text-slate-300" />
           </button>
         </div>
         
         <div className="p-6 md:p-8 overflow-y-auto max-h-[70vh]">
           {/* Timeframe Selectors */}
           <div className="flex flex-col sm:flex-row justify-center gap-2 mb-6 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
-            <button onClick={() => setStatTimeframe('all')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors ${statTimeframe === 'all' ? 'bg-white dark:bg-slate-600 text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}>{t.timeAll}</button>
-            <button onClick={() => setStatTimeframe('month')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors ${statTimeframe === 'month' ? 'bg-white dark:bg-slate-600 text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}>{t.timeMonth}</button>
-            <button onClick={() => setStatTimeframe('year')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors ${statTimeframe === 'year' ? 'bg-white dark:bg-slate-600 text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}>{t.timeYear}</button>
+            <button onClick={() => setStatTimeframe('all')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors ${statTimeframe === 'all' ? 'bg-white dark:bg-slate-600 text-blue-600 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-700 dark:hover:text-slate-300'}`}>{t.timeAll}</button>
+            <button onClick={() => setStatTimeframe('month')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors ${statTimeframe === 'month' ? 'bg-white dark:bg-slate-600 text-blue-600 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-700 dark:hover:text-slate-300'}`}>{t.timeMonth}</button>
+            <button onClick={() => setStatTimeframe('year')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors ${statTimeframe === 'year' ? 'bg-white dark:bg-slate-600 text-blue-600 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-700 dark:hover:text-slate-300'}`}>{t.timeYear}</button>
           </div>
 
           {statTimeframe === 'month' && (
@@ -131,9 +134,9 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
           {/* Visits Highlight */}
           <div className="mb-8 p-6 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-2xl border border-blue-100 dark:border-blue-800/50 flex flex-col items-center justify-center text-center shadow-inner relative">
              {isStatsLoading && <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm flex items-center justify-center rounded-2xl z-10"><Loader2 className="w-8 h-8 animate-spin text-blue-600" /></div>}
-             <p className="text-slate-500 dark:text-slate-400 font-bold mb-2">{t.siteVisits}</p>
+             <p className="text-slate-600 dark:text-slate-400 font-bold mb-2">{t.siteVisits}</p>
              <div className="text-4xl md:text-5xl font-black text-blue-700 dark:text-blue-400 drop-shadow-sm">
-               {siteVisits.toLocaleString()} <span className="text-lg font-semibold text-slate-500">{t.times}</span>
+               {siteVisits.toLocaleString()} <span className="text-lg font-semibold text-slate-600 dark:text-slate-300">{t.times}</span>
              </div>
           </div>
 
@@ -141,10 +144,10 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
           <div className="relative">
             {isStatsLoading && <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm flex items-center justify-center rounded-2xl z-10"><Loader2 className="w-8 h-8 animate-spin text-blue-600" /></div>}
             <div className="flex items-center gap-4 mb-4 border-b border-slate-200 dark:border-slate-700">
-              <button onClick={() => setStatAction('download')} className={`pb-3 text-sm font-bold px-4 border-b-2 transition-colors flex-1 sm:flex-none ${statAction === 'download' ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}>
+              <button onClick={() => setStatAction('download')} className={`pb-3 text-sm font-bold px-4 border-b-2 transition-colors flex-1 sm:flex-none ${statAction === 'download' ? 'border-emerald-500 text-emerald-700 dark:text-emerald-400' : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-700 dark:hover:text-slate-300'}`}>
                 <span className="flex items-center justify-center gap-2"><Download className="w-4 h-4" /> {t.topDownloads}</span>
               </button>
-              <button onClick={() => setStatAction('view')} className={`pb-3 text-sm font-bold px-4 border-b-2 transition-colors flex-1 sm:flex-none ${statAction === 'view' ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}>
+              <button onClick={() => setStatAction('view')} className={`pb-3 text-sm font-bold px-4 border-b-2 transition-colors flex-1 sm:flex-none ${statAction === 'view' ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-700 dark:hover:text-slate-300'}`}>
                 <span className="flex items-center justify-center gap-2"><Eye className="w-4 h-4" /> {t.topViews}</span>
               </button>
             </div>
@@ -154,7 +157,7 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
                 (statAction === 'download' ? topDownloads : topViews).map((item, index) => (
                 <div key={item.id} className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-800/50 hover:border-blue-200 transition-colors">
                   <div className="flex items-center gap-3 w-full sm:w-auto">
-                    <div className={`w-8 h-8 flex items-center justify-center rounded-full font-black text-sm flex-shrink-0 ${index < 3 ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400' : 'bg-slate-100 text-slate-500 dark:bg-slate-800'}`}>
+                    <div className={`w-8 h-8 flex items-center justify-center rounded-full font-black text-sm flex-shrink-0 ${index < 3 ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400' : 'bg-slate-100 text-slate-600 dark:text-slate-300 dark:bg-slate-800'}`}>
                       {index + 1}
                     </div>
                     <div className="flex-1 min-w-0 sm:hidden">
@@ -163,14 +166,14 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
                   </div>
                   <div className="flex-1 min-w-0 hidden sm:block">
                     <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{item.title_th}</p>
-                    <p className="text-xs text-slate-500 truncate">{item.author}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 truncate">{item.author}</p>
                   </div>
-                  <div className={`font-black px-3 py-1.5 rounded-lg w-full sm:w-auto text-center sm:text-left flex-shrink-0 ${statAction === 'download' ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20'}`}>
+                  <div className={`font-black px-3 py-1.5 rounded-lg w-full sm:w-auto text-center sm:text-left flex-shrink-0 ${statAction === 'download' ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20'}`}>
                     {item.total_count} {t.times}
                   </div>
                 </div>
               ))) : (
-                <p className="text-center text-slate-500 py-8">ไม่มีข้อมูลสถิติ</p>
+                <p className="text-center text-slate-600 dark:text-slate-300 py-8">ไม่มีข้อมูลสถิติ</p>
               )}
             </div>
           </div>

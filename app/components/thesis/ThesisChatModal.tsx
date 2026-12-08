@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { useDialog } from "../../hooks/useDialog";
 import { X, Send, Bot, User, Loader2, Sparkles, FileText, Quote, CheckCircle2, HelpCircle, ArrowRight } from "lucide-react";
 import { Thesis } from "../../types/thesis";
 import { readNdjson } from "../../lib/chat-stream";
@@ -154,9 +155,11 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
     ? lastMessage.suggestedQuestions
     : DEFAULT_QUESTIONS;
 
+  const { dialogProps } = useDialog(onClose);
+
   return (
     <div className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-2xl h-[85vh] rounded-3xl shadow-2xl flex flex-col border border-purple-100 dark:border-purple-950/50 overflow-hidden relative">
+      <div {...dialogProps("thesis-chat-title")} className="bg-white dark:bg-slate-900 w-full max-w-2xl h-[85vh] rounded-3xl shadow-2xl flex flex-col border border-purple-100 dark:border-purple-950/50 overflow-hidden relative">
         
         {/* Header */}
         <div className="p-4 sm:p-5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white flex justify-between items-center shadow-md shrink-0">
@@ -165,7 +168,7 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
               <Bot className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h3 className="font-extrabold text-base flex items-center gap-1.5">
+              <h3 id="thesis-chat-title" className="font-extrabold text-base flex items-center gap-1.5">
                 AI Research Assistant <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
               </h3>
               <p className="text-xs text-purple-100 line-clamp-1 max-w-[280px] sm:max-w-md" title={thesis.title_th}>
@@ -173,7 +176,7 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/20 rounded-full transition-colors cursor-pointer">
+          <button aria-label="ปิด / Close" onClick={onClose} className="p-2 hover:bg-white/20 rounded-full transition-colors cursor-pointer">
             <X className="w-5 h-5 text-white" />
           </button>
         </div>
@@ -269,7 +272,7 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
                     <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">อ้างอิงจาก: หน้า {activeSource.page}</span>
                   </div>
                 </div>
-                <button onClick={() => setActiveSource(null)} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 rounded-full cursor-pointer">
+                <button aria-label="ปิดข้อความต้นฉบับ" onClick={() => setActiveSource(null)} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 rounded-full cursor-pointer">
                   <X className="w-5 h-5" />
                 </button>
               </div>

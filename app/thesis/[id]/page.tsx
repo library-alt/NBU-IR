@@ -6,6 +6,8 @@ import { getPid, persistentUrl } from '../../lib/pid';
 import { buildJsonLd, buildScholarMeta, INSTITUTION_TH, jsonLdString } from '../../lib/scholar';
 import { splitKeywords, splitPeople } from '../../lib/thesis';
 import { getThesis } from '../../lib/thesis-repo';
+import { landingPageLinks } from '../../lib/signposting';
+import { getRepositoryId } from '../../lib/oai/handler';
 import ThesisDetailClient from './ThesisDetailClient';
 
 interface Props {
@@ -40,9 +42,12 @@ export default async function ThesisPage({ params }: Props) {
   const thesis = await getThesis(id);
   if (!thesis) notFound();
   const siteUrl = getSiteUrl();
+  const signposts = landingPageLinks(thesis, siteUrl, getRepositoryId());
 
   return (
     <>
+      {/* FAIR Signposting (React วาง <link> ไว้ใน <head> ให้เอง) */}
+      {signposts.map((l) => <link key={`${l.rel}:${l.href}`} rel={l.rel} href={l.href} type={l.type} />)}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(buildJsonLd(thesis, siteUrl)) }} />
       <ThesisDetailClient thesis={thesis} pid={getPid(thesis)} persistentLink={persistentUrl(siteUrl, thesis)} />
     </>

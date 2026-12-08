@@ -46,13 +46,16 @@ export function ThesisCard({
       
       {/* Title Section */}
       <div className="flex flex-col gap-1 mb-4">
-        <h3 onClick={() => { onTrackStat(item.id, 'view'); onSelect(item); }} className="font-bold text-blue-700 dark:text-blue-400 leading-snug cursor-pointer hover:underline text-lg md:text-xl">
-          <Highlight text={item.title_th} words={highlight} />
+        <h3 className="font-bold text-blue-700 dark:text-blue-400 leading-snug text-lg md:text-xl">
+          {/* ปุ่มจริง: กด Enter/Space ได้ (WCAG 2.1.1) */}
+          <button type="button" onClick={() => { onTrackStat(item.id, 'view'); onSelect(item); }} className="text-left cursor-pointer hover:underline">
+            <Highlight text={item.title_th} words={highlight} />
+          </button>
         </h3>
         {item.title_en && (
-          <h4 onClick={() => { onTrackStat(item.id, 'view'); onSelect(item); }} className="font-semibold text-slate-500 dark:text-slate-400 leading-snug cursor-pointer hover:underline text-base md:text-lg italic">
+          <p lang="en" onClick={() => { onTrackStat(item.id, 'view'); onSelect(item); }} className="font-semibold text-slate-500 dark:text-slate-400 leading-snug cursor-pointer hover:underline text-base md:text-lg italic">
             <Highlight text={item.title_en} words={highlight} />
-          </h4>
+          </p>
         )}
         {abstractSnippet && (
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -154,7 +157,7 @@ export function ThesisCard({
           <FavoriteButton thesisId={item.id} t={t} className="flex-none" />
 
           {item.drive_url && (
-            <a href={getDirectDownloadUrl(item.drive_url)} onClick={() => onTrackStat(item.id, 'download')} className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 rounded-xl transition-colors shadow-sm text-sm">
+            <a href={getDirectDownloadUrl(item.drive_url)} onClick={() => onTrackStat(item.id, 'download')} className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-3.5 py-2 rounded-xl transition-colors shadow-sm text-sm">
               <Download className="w-4 h-4" /> <span className="hidden sm:inline">{t.download}</span>
             </a>
           )}
@@ -165,7 +168,7 @@ export function ThesisCard({
               <ExternalLink className="w-4 h-4" /> TDC
             </a>
           ) : (
-            <span className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 font-semibold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 px-3 py-2 rounded-xl text-xs select-none">
+            <span className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 font-semibold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 px-3 py-2 rounded-xl text-xs select-none">
               ไม่ได้เผยแพร่บน TDC
             </span>
           )}

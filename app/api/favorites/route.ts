@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 export const MAX_FAVORITES = 1000;
 
 const THESIS_COLUMNS =
-  'id, pid, title_th, title_en, author, publish_year, education_level, major, resource_type, abstract_th, keywords, call_number, drive_url, tdc_url, view_count, download_count';
+  'id, pid, doi, title_th, title_en, author, publish_year, education_level, major, resource_type, abstract_th, abstract_en, keywords, advisor_1, advisor_2, advisor_3, call_number, drive_url, tdc_url, view_count, download_count';
 
 const bodySchema = z.object({
   thesisId: z.union([z.number().int().positive(), z.string().trim().regex(/^[0-9A-Za-z-]{1,64}$/)]),

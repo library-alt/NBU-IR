@@ -56,12 +56,12 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
   const hasMethodology = Boolean(thesis.research_type || thesis.sample_size || thesis.instruments || thesis.statistics);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#080d1a] text-slate-800 dark:text-slate-100 py-10 px-4 sm:px-6">
+    <main id="main" tabIndex={-1} className="min-h-screen bg-slate-50 dark:bg-[#080d1a] text-slate-800 dark:text-slate-100 py-10 px-4 sm:px-6">
       <div className="max-w-5xl mx-auto space-y-8">
         
         {/* Header / Breadcrumb */}
         <div className="flex justify-between items-center">
-          <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-blue-600 hover:text-blue-700 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-2.5 rounded-xl shadow-sm hover:shadow transition-all">
+          <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-2.5 rounded-xl shadow-sm hover:shadow transition-all">
             <ArrowLeft className="w-4 h-4" /> กลับสู่หน้าสืบค้นหลัก
           </Link>
           <div className="flex items-center gap-2">
@@ -89,7 +89,7 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
               {thesis.title_th}
             </h1>
             {thesis.title_en && (
-              <h2 className="text-lg md:text-xl font-semibold text-slate-500 italic leading-snug">
+              <h2 lang="en" className="text-lg md:text-xl font-semibold text-slate-500 dark:text-slate-400 italic leading-snug">
                 {thesis.title_en}
               </h2>
             )}
@@ -106,7 +106,7 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
             <div className="md:col-span-2 flex flex-wrap items-center gap-2 pt-3 mt-1 border-t border-slate-200 dark:border-slate-800">
               <b className="text-slate-500 dark:text-slate-400 flex items-center gap-1"><Link2 className="w-4 h-4" /> ตัวระบุถาวร:</b>
               <a href={persistentLink} className="font-mono font-bold text-blue-700 dark:text-blue-400 hover:underline">{pid}</a>
-              <button onClick={() => copyText(persistentLink, 'pid')} className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-blue-600 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1 rounded-lg" title="คัดลอกลิงก์ถาวรสำหรับอ้างอิง">
+              <button onClick={() => copyText(persistentLink, 'pid')} className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-blue-600 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1 rounded-lg" title="คัดลอกลิงก์ถาวรสำหรับอ้างอิง">
                 {copiedId === 'pid' ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedId === 'pid' ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์ถาวร'}
               </button>
@@ -155,7 +155,7 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
 
           {/* แถบปุ่ม Action */}
           <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-4 text-slate-500 text-sm font-bold">
+            <div className="flex items-center gap-4 text-slate-500 dark:text-slate-400 text-sm font-bold">
               <span className="flex items-center gap-1.5"><Eye className="w-4 h-4 text-blue-500" /> {thesis.view_count || 0} เข้าชม</span>
               <span className="flex items-center gap-1.5"><Download className="w-4 h-4 text-emerald-500" /> {thesis.download_count || 0} ดาวน์โหลด</span>
             </div>
@@ -185,7 +185,7 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
               </button>
 
               {thesis.drive_url && (
-                <a href={toDriveDirectDownload(thesis.drive_url)} className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm text-sm transition-colors">
+                <a href={toDriveDirectDownload(thesis.drive_url)} className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm text-sm transition-colors">
                   <Download className="w-4 h-4" /> ดาวน์โหลดเอกสาร
                 </a>
               )}
@@ -196,7 +196,19 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
         {/* กล่อง Citation */}
         {showCitation && (
           <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-blue-200 dark:border-blue-900/50 shadow-md space-y-4 animate-in fade-in">
-            <h3 className="font-extrabold text-blue-700 dark:text-blue-400 text-base">รูปแบบการอ้างอิงทางวิชาการ (Citation)</h3>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-extrabold text-blue-700 dark:text-blue-400 text-base">รูปแบบการอ้างอิงทางวิชาการ (Citation)</h3>
+              <div className="flex flex-wrap gap-2" aria-label="ดาวน์โหลดรายการอ้างอิง">
+                <a href={`/cite/${encodeURIComponent(String(thesis.id))}?format=ris`} download
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <Download className="w-3.5 h-3.5" aria-hidden /> RIS <span className="font-normal text-slate-500 dark:text-slate-400">(EndNote / Zotero / Mendeley)</span>
+                </a>
+                <a href={`/cite/${encodeURIComponent(String(thesis.id))}?format=bibtex`} download
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <Download className="w-3.5 h-3.5" aria-hidden /> BibTeX
+                </a>
+              </div>
+            </div>
             <div className="space-y-3">
               {['NBU', 'APA7', 'IEEE'].map((style) => (
                 <div key={style} className="flex items-start justify-between gap-4 p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -229,7 +241,7 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
             <h3 className="text-xl font-extrabold text-slate-800 dark:text-white border-b pb-3 border-slate-100 dark:border-slate-800">
               Abstract (English)
             </h3>
-            <p className="text-slate-700 dark:text-slate-300 leading-loose whitespace-pre-line text-base md:text-lg font-serif">
+            <p lang="en" className="text-slate-700 dark:text-slate-300 leading-loose whitespace-pre-line text-base md:text-lg font-serif">
               {thesis.abstract_en}
             </p>
           </div>
@@ -238,7 +250,7 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
         {/* คำสืบค้น */}
         {thesis.keywords && (
           <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-            <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider">คำสืบค้น (Keywords)</h3>
+            <h3 className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">คำสืบค้น (Keywords)</h3>
             <div className="flex flex-wrap gap-2">
               {thesis.keywords.split(/[,，\n]+/).filter(Boolean).map((kw, i) => (
                 <Link key={i} href={`/?q=${encodeURIComponent(kw.trim())}`} className="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 rounded-xl text-xs font-bold transition-colors">
@@ -259,7 +271,7 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl max-w-sm w-full text-center space-y-4 shadow-2xl border">
             <h3 className="font-extrabold text-lg text-slate-800 dark:text-white">QR Code ประจำเล่มนี้</h3>
-            <p className="text-xs text-slate-500">สแกนเพื่อเปิดดูวิทยานิพนธ์นี้บนมือถือได้ทันที</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">สแกนเพื่อเปิดดูวิทยานิพนธ์นี้บนมือถือได้ทันที</p>
             <div className="p-4 bg-white rounded-2xl border shadow-inner inline-block">
               <img src={qrUrl} alt="QR Code" className="w-48 h-48 mx-auto" />
             </div>
@@ -269,6 +281,6 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

@@ -22,6 +22,8 @@ export default function RootLayout({
     // suppressHydrationWarning สำคัญมาก ต้องมีเพื่อไม่ให้ระบบเตือนเรื่องสี
     <html lang="th" suppressHydrationWarning>
       <body className={notoSansThai.className}>
+        {/* ลิงก์ข้ามไปเนื้อหาหลัก: มองเห็นเมื่อกด Tab ครั้งแรก (WCAG 2.4.1) */}
+        <a href="#main" className="skip-link">ข้ามไปยังเนื้อหาหลัก / Skip to main content</a>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <MemberProvider>{children}</MemberProvider>
         </ThemeProvider>
