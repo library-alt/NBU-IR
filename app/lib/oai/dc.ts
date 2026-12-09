@@ -2,7 +2,7 @@
 // แปลงข้อมูลวิทยานิพนธ์เป็น Dublin Core (oai_dc)
 import type { Thesis } from '../../types/thesis';
 import { doiUrl, persistentUrl } from '../pid';
-import { splitKeywords, splitPeople, toGregorianYear } from '../thesis';
+import { splitKeywords, splitPeople, splitSubjectHeadings, toGregorianYear } from '../thesis';
 import { el, wrap } from './xml';
 
 export const PUBLISHER = 'มหาวิทยาลัยนอร์ทกรุงเทพ (North Bangkok University)';
@@ -28,6 +28,8 @@ export function toOaiDc(thesis: Thesis, siteUrl: string): string {
   for (const advisor of [thesis.advisor_1, thesis.advisor_2, thesis.advisor_3]) {
     if (advisor && advisor.trim()) parts.push(el('dc:contributor', advisor.trim()));
   }
+  // หัวเรื่องภาษาไทย (หัวเรื่องควบคุม) ก่อนคำสำคัญ
+  for (const h of splitSubjectHeadings(thesis.subject_headings)) parts.push(el('dc:subject', h, { 'xml:lang': 'th' }));
   for (const kw of splitKeywords(thesis.keywords)) parts.push(el('dc:subject', kw));
   if (thesis.major) parts.push(el('dc:subject', thesis.major));
   if (thesis.abstract_th) parts.push(el('dc:description', thesis.abstract_th, { 'xml:lang': 'th' }));

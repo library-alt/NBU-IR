@@ -18,10 +18,15 @@ export type OaiThesis = Thesis & { id: string | number; updated_at: string };
  * เฉพาะคอลัมน์ที่ Dublin Core / header ใช้ — ไม่ดึง ai_summary, สถิติ ฯลฯ ที่ใหญ่และไม่ได้ส่งออก
  * (หน้าละหลายร้อยรายการ ดึงเกินจะช้าจน harvester หมดเวลา)
  */
-const OAI_SELECT = [
+const OAI_BASE_SELECT = [
   'id', 'pid', 'doi', 'created_at', 'updated_at', 'title_th', 'title_en', 'author', 'advisor_1', 'advisor_2', 'advisor_3',
   'keywords', 'major', 'abstract_th', 'abstract_en', 'publish_year', 'resource_type', 'education_level', 'drive_url', 'tdc_url',
 ].join(', ');
+/** รวมหัวเรื่อง (migration 20261209000011) */
+const OAI_SELECT = `${OAI_BASE_SELECT}, subject_headings`;
+
+/** 42703 = ยังไม่มีคอลัมน์ (ยังไม่ได้รัน migration): ถอยไปใช้ชุดเดิม */
+const isMissingColumn = (error: { code?: string } | null) => error?.code === '42703';
 
 /** ข้อผิดพลาดจาก PostgREST เมื่อ id ไม่ใช่ชนิดที่ถูกต้อง (เช่นส่งตัวอักษรให้คอลัมน์ bigint) */
 function isInvalidInput(error: { code?: string } | null): boolean {
@@ -59,9 +64,14 @@ export async function countRecords(state: ResumptionState): Promise<{ total: num
 }
 
 export async function fetchThesisPage(state: ResumptionState, limit: number): Promise<OaiThesis[]> {
-  let q = thesisQuery(state, OAI_SELECT).order('id', { ascending: true }).limit(limit);
-  if (state.k) q = q.gt('id', state.k);
-  const { data, error } = await q;
+  const build = (select: string) => {
+    let q = thesisQuery(state, select).order('id', { ascending: true }).limit(limit);
+    if (state.k) q = q.gt('id', state.k);
+    return q;
+  };
+  let res = await build(OAI_SELECT);
+  if (isMissingColumn(res.error)) res = await build(OAI_BASE_SELECT);
+  const { data, error } = res;
   if (error) throw error;
   return (data || []) as unknown as OaiThesis[];
 }
@@ -75,7 +85,10 @@ export async function fetchDeletedPage(state: ResumptionState, limit: number): P
 }
 
 export async function getThesisById(id: string): Promise<OaiThesis | null> {
-  const { data, error } = await getPublicSupabase().from('theses').select(OAI_SELECT).eq('id', id).maybeSingle();
+  const byId = (select: string) => getPublicSupabase().from('theses').select(select).eq('id', id).maybeSingle();
+  let res = await byId(OAI_SELECT);
+  if (isMissingColumn(res.error)) res = await byId(OAI_BASE_SELECT);
+  const { data, error } = res;
   if (isInvalidInput(error)) return null;
   if (error) throw error;
   return data as unknown as OaiThesis | null;
