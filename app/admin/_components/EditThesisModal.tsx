@@ -13,6 +13,7 @@ import { ChatIndexPanel } from "./ChatIndexPanel";
 import { FindingsPanel } from "./FindingsPanel";
 import { ComboInput } from "./ComboInput";
 import { parseDegree } from "../../lib/degree";
+import { toLibraryTitleCase } from "../../lib/title-case";
 import { PossibleDuplicates } from "./PossibleDuplicates";
 
 interface Props {
@@ -130,7 +131,7 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
           <form id="edit-form" onSubmit={handleSave} className="space-y-6">
             <div className="space-y-4">
               <div><label className="block text-sm font-bold mb-1">ชื่อเรื่อง (TH)</label><input type="text" value={form.title_th || ""} onChange={(e) => set("title_th", e.target.value)} className={inputClass} required /></div>
-              <div><label className="block text-sm font-bold mb-1">ชื่อเรื่อง (EN)</label><input type="text" value={form.title_en || ""} onChange={(e) => set("title_en", e.target.value)} className={inputClass} /></div>
+              <div><label htmlFor="edit-title-en" className="block text-sm font-bold mb-1">ชื่อเรื่อง (EN)</label><div className="flex gap-2"><input id="edit-title-en" type="text" value={form.title_en || ""} onChange={(e) => set("title_en", e.target.value)} className={inputClass} /><button type="button" onClick={() => set("title_en", toLibraryTitleCase(form.title_en))} title="ปรับตัวพิมพ์ตามหลักบรรณารักษ์ (คำแรกตัวใหญ่ ชื่อเฉพาะตัวใหญ่ ที่เหลือตัวเล็ก)" aria-label="ปรับตัวพิมพ์ชื่อเรื่องภาษาอังกฤษ" className="shrink-0 px-3 border border-slate-200 rounded-xl bg-white text-sm font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700">Aa</button></div></div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

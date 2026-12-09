@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { toLibraryTitleCase } from "../../lib/title-case";
 import { TextSelect, ArrowRight, Save, Loader2, CheckCircle2, HardDrive, Link as LinkIcon, Plus, Minus, Bookmark, Users, UserCheck, Sparkles } from "lucide-react";
 import type { DuplicateCandidate, Thesis } from "../../types/thesis";
 import { EDUCATION_LEVELS, MAJOR_OPTIONS, RESEARCH_TYPES, RESOURCE_TYPES } from "../../constants/catalog";
@@ -346,7 +347,7 @@ export default function TDCExtractPage() {
           
           <div className="flex-1 overflow-y-auto pr-2 space-y-4">
             <div><label className="block text-xs font-bold text-slate-400 mb-1">ชื่อเรื่อง (TH)</label><input type="text" value={extractedData.title_th || ''} onChange={e => setExtractedData({...extractedData, title_th: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-blue-700 outline-none focus:border-blue-400" /></div>
-            <div><label className="block text-xs font-bold text-slate-400 mb-1">ชื่อเรื่อง (EN)</label><input type="text" value={extractedData.title_en || ''} onChange={e => setExtractedData({...extractedData, title_en: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400" /></div>
+            <div><label htmlFor="tdc-title-en" className="block text-xs font-bold text-slate-500 mb-1">ชื่อเรื่อง (EN)</label><div className="flex gap-2"><input id="tdc-title-en" type="text" value={extractedData.title_en || ''} onChange={e => setExtractedData({...extractedData, title_en: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400" /><button type="button" onClick={() => setExtractedData({...extractedData, title_en: toLibraryTitleCase(extractedData.title_en)})} title="ปรับตัวพิมพ์ตามหลักบรรณารักษ์ (คำแรกตัวใหญ่ ชื่อเฉพาะตัวใหญ่ ที่เหลือตัวเล็ก)" aria-label="ปรับตัวพิมพ์ชื่อเรื่องภาษาอังกฤษ" className="shrink-0 px-3 rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700">Aa</button></div></div>
             
             {/* เลขเรียกหนังสือ */}
             <div className="bg-amber-50/60 p-3 rounded-xl border border-amber-200">
