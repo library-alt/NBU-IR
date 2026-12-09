@@ -10,12 +10,13 @@ import { extractFindingsIfNeeded } from '../../lib/findings-server';
 import { embedText } from '../../lib/openai';
 import { toIlikePattern } from '../../lib/search-query';
 import { getAdminSupabase } from '../../lib/supabase';
-import { EMBEDDING_SOURCE_FIELDS, PUBLIC_THESIS_COLUMNS, buildThesisEmbeddingText, normalizePublishYear } from '../../lib/thesis';
+import { EMBEDDING_SOURCE_FIELDS, FACULTY_COLUMNS, PUBLIC_THESIS_COLUMNS, buildThesisEmbeddingText, normalizePublishYear } from '../../lib/thesis';
 import { idSchema, statsRangeSchema, thesisUpdateSchema } from '../../lib/validation';
 
 const PAGE_SIZE = 20;
 const UNSPECIFIED = 'ไม่ได้ระบุ';
-const ADMIN_LIST_SELECT = [...PUBLIC_THESIS_COLUMNS, 'pid', 'doi', 'created_at'].join(', ');
+const ADMIN_LIST_BASE = [...PUBLIC_THESIS_COLUMNS, 'pid', 'doi', 'created_at'];
+const ADMIN_LIST_SELECT = [...ADMIN_LIST_BASE, ...FACULTY_COLUMNS].join(', ');
 
 export async function GET(req: Request) {
   try {
@@ -49,7 +50,8 @@ export async function GET(req: Request) {
     };
 
     let res = await build(ADMIN_LIST_SELECT, true);
-    // ยังไม่ได้รัน migration PID (ไม่มีคอลัมน์ pid): ถอยไปใช้คอลัมน์ชุดเดิม
+    // ยังไม่ได้รัน migration คณะ / PID (ไม่มีคอลัมน์): ถอยไปใช้คอลัมน์ชุดเดิมทีละขั้น
+    if (res.error?.code === '42703') res = await build(ADMIN_LIST_BASE.join(', '), true);
     if (res.error?.code === '42703') res = await build(PUBLIC_THESIS_COLUMNS.join(', '), false);
     if (res.error) throw res.error;
     return NextResponse.json({ data: res.data || [], total: res.count || 0 });
@@ -144,6 +146,7 @@ export async function PUT(req: Request) {
     }
     if ('publish_year' in update) update.publish_year = normalizePublishYear(update.publish_year);
     if ('doi' in update) update.doi = (update.doi as string | null)?.trim() || null;
+    if ('faculty' in update) update.faculty = (update.faculty as string | null)?.replace(/\s+/g, ' ').trim() || null;
 
     const supabase = getAdminSupabase();
     const touchesEmbedding = EMBEDDING_SOURCE_FIELDS.some((f) => f in update);
@@ -170,6 +173,9 @@ export async function PUT(req: Request) {
     const { error } = await supabase.from('theses').update(update).eq('id', id);
     if (error) {
       if (error.code === '23505') throw new AppError(409, 'ข้อมูลซ้ำกับรายการอื่น (เช่น DOI หรือชื่อเรื่อง)');
+      if ((error.code === '42703' || error.code === 'PGRST204') && 'faculty' in update) {
+        throw new AppError(400, 'ยังไม่มีช่อง "คณะ" ในฐานข้อมูล — กรุณารัน migration 20261209000010_thesis_faculty.sql ใน Supabase');
+      }
       throw error;
     }
     // แก้บทคัดย่อ/บทสรุป → สกัดข้อค้นพบใหม่เบื้องหลัง
