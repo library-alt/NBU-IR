@@ -18,6 +18,7 @@ import { parseDegree } from "../../lib/degree";
 import { splitSubjectHeadings } from "../../lib/thesis";
 import { buildIndexChunks, defaultModes, uploadIndexChunks } from "../_lib/chatIndex";
 import { ComboInput } from "../_components/ComboInput";
+import { KohaCallNumberLookup } from "../_components/KohaCallNumberLookup";
 import { PossibleDuplicates } from "../_components/PossibleDuplicates";
 
 interface ExtractedPdf {
@@ -492,8 +493,11 @@ export default function TDCExtractPage() {
             {/* เลขเรียกหนังสือ + DOI */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="bg-amber-50/60 p-3 rounded-xl border border-amber-200">
-              <label className="block text-xs font-bold text-amber-800 mb-1 flex items-center gap-1.5"><Bookmark className="w-3.5 h-3.5" /> เลขเรียกหนังสือ (Call Number)</label>
-              <input type="text" value={extractedData.call_number || ''} onChange={e => setExtractedData({...extractedData, call_number: e.target.value})} className="w-full p-2 bg-white border border-amber-200 rounded-lg text-sm font-semibold text-slate-800 outline-none focus:border-amber-400" placeholder="เช่น วพ 333.72 ว472น 2568" />
+              <label htmlFor="tdc-call-number" className="block text-xs font-bold text-amber-800 mb-1 flex items-center gap-1.5"><Bookmark className="w-3.5 h-3.5" /> เลขเรียกหนังสือ (Call Number)</label>
+              <div className="flex gap-2">
+              <input id="tdc-call-number" type="text" value={extractedData.call_number || ''} onChange={e => setExtractedData({...extractedData, call_number: e.target.value})} className="w-full p-2 bg-white border border-amber-200 rounded-lg text-sm font-semibold text-slate-800 outline-none focus:border-amber-400" placeholder="เช่น วพ 333.72 ว472น 2568" />
+              <KohaCallNumberLookup title={extractedData.title_th || extractedData.title_en || ''} onPick={(cn) => { set('call_number', cn); toast.success(`ใช้เลขเรียกหนังสือ ${cn} จาก Koha แล้ว`); }} />
+              </div>
             </div>
             <div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200">
               <label htmlFor="tdc-doi" className="block text-xs font-bold text-emerald-800 mb-1">DOI (ถ้ามี)</label>

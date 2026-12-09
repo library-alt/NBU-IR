@@ -1,0 +1,110 @@
+// app/admin/_components/KohaCallNumberLookup.tsx
+// ปุ่ม "ค้นใน Koha": ค้นด้วยชื่อเรื่อง → แสดงรายละเอียดแต่ละระเบียนให้ตรวจก่อน → กดใช้เลขเรียกหนังสือ
+"use client";
+
+import { useState } from "react";
+import { BookOpen, ExternalLink, Loader2, Search, X } from "lucide-react";
+import type { KohaRecord } from "../../lib/koha";
+import { errorMessage, fetchJson } from "../../utils/http";
+
+type Result = KohaRecord & { url: string };
+
+interface Props {
+  /** ชื่อเรื่องที่ใช้ค้นตั้งต้น (ชื่อไทย ถ้าไม่มีใช้ชื่ออังกฤษ) */
+  title: string;
+  onPick: (callNumber: string, record: Result) => void;
+}
+
+export function KohaCallNumberLookup({ title, onPick }: Props) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [results, setResults] = useState<Result[] | null>(null);
+
+  const search = async (query: string) => {
+    if (query.trim().length < 2) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchJson<{ records: Result[] }>(`/api/admin/koha?q=${encodeURIComponent(query.trim())}`);
+      setResults(res.records);
+    } catch (err) {
+      setError(errorMessage(err));
+      setResults(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const start = () => {
+    const query = title.trim();
+    setQ(query);
+    setOpen(true);
+    setResults(null);
+    if (query) void search(query);
+  };
+
+  return (
+    <>
+      <button type="button" onClick={start} className="shrink-0 px-3 py-2 bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 rounded-lg text-xs font-bold inline-flex items-center gap-1.5" title="ค้นเลขเรียกหนังสือจากระบบห้องสมุด (Koha) ด้วยชื่อเรื่อง">
+        <BookOpen className="w-3.5 h-3.5" /> ค้นใน Koha
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" aria-labelledby="koha-title" className="bg-white w-full max-w-3xl max-h-[85vh] rounded-3xl shadow-2xl flex flex-col">
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+              <h2 id="koha-title" className="font-extrabold text-amber-800 flex items-center gap-2"><BookOpen className="w-5 h-5" /> ค้นเลขเรียกหนังสือจาก Koha</h2>
+              <button type="button" onClick={() => setOpen(false)} className="p-2 rounded-full hover:bg-red-50 text-slate-500 hover:text-red-600" aria-label="ปิด"><X className="w-5 h-5" /></button>
+            </div>
+
+            <form onSubmit={(e) => { e.preventDefault(); void search(q); }} className="p-5 pb-3 flex gap-2">
+              <label htmlFor="koha-q" className="sr-only">ชื่อเรื่องที่ค้น</label>
+              <input id="koha-q" value={q} onChange={(e) => setQ(e.target.value)} className="flex-1 p-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:border-amber-400" placeholder="พิมพ์ชื่อเรื่อง (ตัดให้สั้นลงถ้าไม่พบ)" />
+              <button type="submit" disabled={loading || q.trim().length < 2} className="px-4 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-sm inline-flex items-center gap-1.5 disabled:opacity-50">
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />} ค้นหา
+              </button>
+            </form>
+
+            <div className="px-5 pb-5 overflow-y-auto flex-1 space-y-3" aria-live="polite">
+              {error && <p className="p-3 bg-red-50 border border-red-200 rounded-xl text-sm font-semibold text-red-700">{error}</p>}
+              {loading && <p className="text-sm text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> กำลังค้นใน Koha...</p>}
+              {results && results.length === 0 && !loading && (
+                <p className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-600">ไม่พบใน Koha — ลองตัดชื่อเรื่องให้สั้นลง หรือค้นด้วยคำสำคัญในชื่อเรื่อง</p>
+              )}
+              {results?.map((r) => (
+                <article key={r.biblionumber} className="p-4 border border-slate-200 rounded-2xl space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-bold text-blue-700 leading-snug">{r.title || "(ไม่มีชื่อเรื่อง)"}</h3>
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-xs font-bold text-slate-500 hover:text-blue-600 inline-flex items-center gap-1">
+                      ดูใน OPAC <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-slate-700">
+                    <div className="flex gap-1.5"><dt className="font-bold text-slate-500">ผู้แต่ง:</dt><dd>{r.author || "-"}</dd></div>
+                    <div className="flex gap-1.5"><dt className="font-bold text-slate-500">ปีที่พิมพ์:</dt><dd>{r.year || "-"}</dd></div>
+                    {r.note && <div className="flex gap-1.5 sm:col-span-2"><dt className="font-bold text-slate-500 shrink-0">หมายเหตุ:</dt><dd>{r.note}</dd></div>}
+                    <div className="flex gap-1.5"><dt className="font-bold text-slate-500">Biblionumber:</dt><dd className="font-mono">{r.biblionumber}</dd></div>
+                    <div className="flex gap-1.5"><dt className="font-bold text-slate-500">จำนวนตัวเล่ม:</dt><dd>{r.items.length}</dd></div>
+                  </dl>
+                  {r.callNumbers.length > 0 ? (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {r.callNumbers.map((cn) => (
+                        <button key={cn} type="button" onClick={() => { onPick(cn, r); setOpen(false); }} className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg text-sm font-bold text-amber-900 inline-flex items-center gap-2">
+                          <span className="font-mono">{cn}</span> <span className="text-xs text-amber-700">ใช้เลขนี้</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500 italic">ระเบียนนี้ไม่มีเลขเรียกหนังสือ</p>
+                  )}
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

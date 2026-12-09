@@ -50,3 +50,8 @@ export function getHybridSearchConfig() {
     maxSemantic: Math.round(numberFromEnv('HYBRID_SEMANTIC_LIMIT', 50, 1, 1000)),
   };
 }
+
+/** URL ของ Koha OPAC (ค้นเลขเรียกหนังสือ) — ข้อมูลสาธารณะ ไม่ต้องล็อกอิน */
+export function getKohaOpacUrl(): string {
+  return (optionalEnv('KOHA_OPAC_URL') || 'https://lib.northbkk.ac.th').replace(/\/+$/, '');
+}

@@ -25,6 +25,7 @@ npm run dev
 | `OAI_REPOSITORY_IDENTIFIER` | – | ส่วน `repositoryIdentifier` ของ OAI identifier (ค่าเริ่มต้น = hostname ของเว็บ) |
 | `OAI_PAGE_SIZE` | – | จำนวนรายการต่อหน้าของ OAI-PMH (10–500, ค่าเริ่มต้น 100) — เพิ่มถ้า harvester หยุดหลังดึงไม่กี่หน้า |
 | `DUPLICATE_SIMILARITY_THRESHOLD` | – | ค่า similarity ที่ถือว่าอาจซ้ำตอนนำเข้า (ค่าเริ่มต้น `0.95`) |
+| `KOHA_OPAC_URL` | – | URL ของ Koha OPAC สำหรับปุ่ม "ค้นใน Koha" ตรงช่องเลขเรียกหนังสือ (ค่าเริ่มต้น `https://lib.northbkk.ac.th`; ต้องเปิด syspref `ILS-DI`) |
 | `SEMANTIC_MIN_SIMILARITY` | – | ค้นแบบ Semantic: similarity ขั้นต่ำที่แสดง (ค่าเริ่มต้น `0.25`) |
 | `SEMANTIC_MAX_RESULTS` | – | ค้นแบบ Semantic: จำนวนผลลัพธ์สูงสุด (ค่าเริ่มต้น `200`) |
 | `HYBRID_MIN_SIMILARITY` | – | ค้นแบบผสม: similarity ขั้นต่ำของผลจากความหมายที่นำมารวม (ค่าเริ่มต้น `0.3`) |
