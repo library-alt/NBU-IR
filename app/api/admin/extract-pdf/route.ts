@@ -5,6 +5,7 @@ import { assertAdmin } from '../../../lib/admin-auth';
 import { handleRouteError, readJson } from '../../../lib/errors';
 import { completeJson } from '../../../lib/openai';
 import { extractPdfRequestSchema } from '../../../lib/validation';
+import { toLibraryTitleCase } from '../../../lib/title-case';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,13 @@ const SYSTEM_PROMPT = `คุณเป็นระบบ AI ผู้เชี�
 3. หากหาข้อมูลส่วนไหนไม่พบ ให้ใส่เป็นค่าว่าง "" (ห้ามใส่คำว่า N/A หรือ null)
 4. "publish_year": ต้องเป็นปี พ.ศ. ถ้าในเล่มเป็น ค.ศ. ให้บวก 543
 5. ระเบียบวิธีวิจัย (research_type, sample_size, instruments, statistics) ให้ดูจากบทคัดย่อเป็นหลัก ถ้าไม่ได้ระบุไว้ให้ใส่ ""
+6. "title_en": เขียนแบบ sentence case ตามหลักบรรณารักษ์ แม้ในเล่มจะพิมพ์ตัวใหญ่ทั้งหมด
+   - ตัวอักษรแรกของคำแรกเป็นตัวใหญ่
+   - ถ้าคำแรกเป็น A, An หรือ The ให้ตัวอักษรแรกของคำถัดไปเป็นตัวใหญ่ด้วย
+   - ชื่อเฉพาะ (ชื่อคน สถานที่ ประเทศ หน่วยงาน องค์กร ยี่ห้อ) ขึ้นต้นตัวใหญ่ทุกคำ และคงตัวย่อเป็นตัวใหญ่ (เช่น COVID-19, SMEs)
+   - คำอื่นทั้งหมดเป็นตัวเล็ก
+   ตัวอย่าง: "QUALITY OF LIFE OF SOLDIERS IN THE 1ST BATTALION, ROYAL THAI AIR FORCE" → "Quality of life of soldiers in the 1st battalion, Royal Thai Air Force"
+   ตัวอย่าง: "THE EFFECT OF SOCIAL MEDIA MARKETING IN BANGKOK" → "The Effect of social media marketing in Bangkok"
 
 โปรดตอบกลับเป็น JSON ตามโครงสร้างนี้เท่านั้น:
 {
@@ -49,6 +57,11 @@ export async function POST(req: Request) {
       ],
       0.1,
     );
+    // ด่านสุดท้าย: ถ้า AI ยังคืนเป็นตัวใหญ่ทั้งหมด/Title Case ทุกคำ ให้แปลงตามหลักบรรณารักษ์
+    if (data && typeof data === 'object' && typeof (data as { title_en?: unknown }).title_en === 'string') {
+      const d = data as { title_en: string };
+      d.title_en = toLibraryTitleCase(d.title_en);
+    }
     return NextResponse.json(data);
   } catch (err) {
     return handleRouteError(err, 'admin/extract-pdf');
