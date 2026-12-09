@@ -26,7 +26,19 @@ const snippet = (body: string) =>
 
 async function tryFetch(url: string): Promise<FetchResult> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': 'NBU-IR/1.0 (call number lookup)' }, cache: 'no-store' });
+    // ไม่ตามลิงก์ redirect: ค้นแล้วพบเล่มเดียว Koha จะส่ง 302 ไปหน้า opac-detail.pl
+    // เราต้องการแค่เลข biblionumber จาก Location จึงไม่ต้องโหลดหน้านั้น (ลดภาระ Koha ด้วย)
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { 'User-Agent': 'NBU-IR/1.0 (call number lookup)' },
+      cache: 'no-store',
+      redirect: 'manual',
+    });
+    const location = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400 && location) {
+      await res.body?.cancel();
+      return { ok: true, text: '', url: new URL(location, url).toString() };
+    }
     const text = await res.text();
     return res.ok ? { ok: true, text, url: res.url || url } : { ok: false, status: res.status, detail: snippet(text) };
   } catch (err) {
