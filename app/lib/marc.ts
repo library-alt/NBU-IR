@@ -137,6 +137,35 @@ function field008(now: Date, yearCe: number | null): string {
 }
 
 /** แปลงงานวิจัย 1 เล่มเป็นระเบียน MARC 21 */
+/** แยก "หลักสูตรปรัชญาดุษฎีบัณฑิต สาขาวิชาการจัดการ" → ชื่อปริญญา + สาขาวิชา */
+export function parseDegree(major: string | null | undefined): { degree: string | null; discipline: string | null } {
+  const m = clean(major);
+  if (!m) return { degree: null, discipline: null };
+  const full = m.match(/^(?:หลักสูตร)?\s*(\S+บัณฑิต)\s*(?:สาขาวิชา|สาขา)\s*(.+)$/);
+  if (full) return { degree: full[1], discipline: full[2].trim() };
+  const degreeOnly = m.match(/^(?:หลักสูตร)?\s*(\S+บัณฑิต)$/);
+  if (degreeOnly) return { degree: degreeOnly[1], discipline: null };
+  return { degree: null, discipline: m.replace(/^(?:หลักสูตร|สาขาวิชา|สาขา)\s*/, '') || null };
+}
+
+function thesisNote(t: MarcSource, yearBe: string | null): MarcField | null {
+  const type = clean(t.resource_type);
+  const major = clean(t.major);
+  const { degree, discipline } = parseDegree(major);
+  if (degree) {
+    return dataField('502', ' ', ' ', [
+      sub('b', degree),
+      sub('c', UNIVERSITY),
+      yearBe ? sub('d', yearBe) : null,
+      discipline ? sub('g', discipline) : null,
+    ]);
+  }
+  if (!type && !major) return null;
+  return dataField('502', ' ', ' ', [
+    sub('a', `${type || 'วิทยานิพนธ์'}${major ? ` (${major})` : ''}--${UNIVERSITY}${yearBe ? `, ${yearBe}` : ''}`),
+  ]);
+}
+
 export function thesisToMarc(t: MarcSource, options: MarcOptions): MarcRecord {
   const agency = options.agency || MARC_DEFAULTS.agency;
   const itemType = options.itemType || MARC_DEFAULTS.itemType;
@@ -147,7 +176,6 @@ export function thesisToMarc(t: MarcSource, options: MarcOptions): MarcRecord {
   const titleTh = clean(t.title_th);
   const titleEn = clean(t.title_en);
   const major = clean(t.major);
-  const type = clean(t.resource_type);
   const pid = getPid(t);
   const doi = doiUrl(t.doi);
 
@@ -169,12 +197,9 @@ export function thesisToMarc(t: MarcSource, options: MarcOptions): MarcRecord {
       sub('b', `${major ? `${major} ` : ''}${UNIVERSITY}${yearBe ? ',' : '.'}`),
       yearBe ? sub('c', `${yearBe}.`) : null,
     ]),
-    // หมายเหตุวิทยานิพนธ์: "สารนิพนธ์ (หลักสูตร... สาขาวิชา...)--มหาวิทยาลัยนอร์ทกรุงเทพ, 2565"
-    type || major
-      ? dataField('502', ' ', ' ', [
-          sub('a', `${type || 'วิทยานิพนธ์'}${major ? ` (${major})` : ''}--${UNIVERSITY}${yearBe ? `, ${yearBe}` : ''}`),
-        ])
-      : null,
+    // หมายเหตุวิทยานิพนธ์ (502) แบบแยกช่องย่อย ตรงกับที่ ThaiLIS/TDC ใช้:
+    // $b ชื่อปริญญา, $c สถาบัน, $d ปี, $g สาขาวิชา — ถ้าแยกจากชื่อหลักสูตรไม่ได้ ใช้ $a ข้อความเดียว
+    thesisNote(t, yearBe),
     dataField('520', '3', ' ', [sub('a', truncateBytes(clean(t.abstract_th), MAX_FIELD_BYTES))]),
     dataField('520', '3', ' ', [sub('a', truncateBytes(clean(t.abstract_en), MAX_FIELD_BYTES))]),
     ...splitKeywords(t.keywords).map((kw) => dataField('653', ' ', ' ', [sub('a', kw)])),
