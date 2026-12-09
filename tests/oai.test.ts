@@ -206,6 +206,9 @@ describe('XML', () => {
     expect(xml).toContain('<dc:identifier>https://doi.org/10.1234/abc</dc:identifier>');
     // ไม่มี identifier ที่ไม่ใช่ URL (TDC ถือว่าทุกตัวเป็นลิงก์)
     expect(xml).not.toContain('<dc:identifier>NBU-IR-000007</dc:identifier>');
+    // หัวเรื่องภาษาไทยมาก่อนคำสำคัญ
+    const withHeadings = toOaiDc({ ...thesis, subject_headings: 'ภาวะผู้นำ -- วิจัย\nครู -- วิจัย' }, 'https://ir.example.ac.th');
+    expect(withHeadings).toContain('<dc:subject xml:lang="th">ภาวะผู้นำ -- วิจัย</dc:subject><dc:subject xml:lang="th">ครู -- วิจัย</dc:subject><dc:subject>ภาวะผู้นำ</dc:subject>');
     expect(xml).toContain('<dc:format>application/pdf</dc:format>');
     expect(xml).not.toContain('drive.google.com');
   });
