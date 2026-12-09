@@ -12,6 +12,9 @@ export const PUBLIC_THESIS_COLUMNS = [
 /** คอลัมน์ที่เพิ่มโดย migration 20261205000001 (PID) */
 export const PID_COLUMNS = ['pid', 'doi', 'created_at', 'updated_at'] as const;
 
+/** คอลัมน์ที่เพิ่มโดย migration 20261209000010 (คณะ) — ใช้ในหน้าแอดมินและการส่งออก MARC */
+export const FACULTY_COLUMNS = ['faculty'] as const;
+
 export const PUBLIC_THESIS_SELECT = PUBLIC_THESIS_COLUMNS.join(', ');
 export const THESIS_DETAIL_SELECT = [...PUBLIC_THESIS_COLUMNS, ...PID_COLUMNS].join(', ');
 
@@ -20,6 +23,7 @@ export const EDITABLE_THESIS_FIELDS = [
   'title_th', 'title_en', 'author', 'publish_year', 'education_level', 'major', 'resource_type',
   'abstract_th', 'abstract_en', 'advisor_1', 'advisor_2', 'advisor_3', 'tdc_url', 'drive_url', 'keywords',
   'call_number', 'ai_summary', 'has_chat', 'research_type', 'sample_size', 'instruments', 'statistics', 'doi',
+  'faculty',
 ] as const;
 export type EditableThesisField = (typeof EDITABLE_THESIS_FIELDS)[number];
 

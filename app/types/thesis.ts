@@ -22,6 +22,8 @@ export interface Thesis {
   publish_year?: string;
   education_level?: string;
   major?: string;
+  /** คณะ (migration 20261209000010) */
+  faculty?: string | null;
   resource_type?: string;
   abstract_th?: string;
   abstract_en?: string;

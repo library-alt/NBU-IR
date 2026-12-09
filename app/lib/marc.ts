@@ -10,6 +10,9 @@
 import { escapeXml } from './oai/xml';
 import { doiUrl, getPid, persistentUrl } from './pid';
 import { splitKeywords, splitPeople, toGregorianYear } from './thesis';
+import { parseDegree } from './degree';
+
+export { parseDegree };
 
 export interface MarcSubfield { code: string; value: string }
 export interface MarcControlField { tag: string; value: string }
@@ -137,17 +140,6 @@ function field008(now: Date, yearCe: number | null): string {
 }
 
 /** แปลงงานวิจัย 1 เล่มเป็นระเบียน MARC 21 */
-/** แยก "หลักสูตรปรัชญาดุษฎีบัณฑิต สาขาวิชาการจัดการ" → ชื่อปริญญา + สาขาวิชา */
-export function parseDegree(major: string | null | undefined): { degree: string | null; discipline: string | null } {
-  const m = clean(major);
-  if (!m) return { degree: null, discipline: null };
-  const full = m.match(/^(?:หลักสูตร)?\s*(\S+บัณฑิต)\s*(?:สาขาวิชา|สาขา)\s*(.+)$/);
-  if (full) return { degree: full[1], discipline: full[2].trim() };
-  const degreeOnly = m.match(/^(?:หลักสูตร)?\s*(\S+บัณฑิต)$/);
-  if (degreeOnly) return { degree: degreeOnly[1], discipline: null };
-  return { degree: null, discipline: m.replace(/^(?:หลักสูตร|สาขาวิชา|สาขา)\s*/, '') || null };
-}
-
 function thesisNote(t: MarcSource, yearBe: string | null): MarcField | null {
   const type = clean(t.resource_type);
   const major = clean(t.major);
