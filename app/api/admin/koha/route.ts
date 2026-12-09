@@ -7,12 +7,13 @@ import { assertAdmin } from '../../../lib/admin-auth';
 import { getKohaOpacUrl } from '../../../lib/env';
 import { AppError, handleRouteError } from '../../../lib/errors';
 import {
-  biblionumberFromDetailUrl, extractBiblionumbers, kohaDetailUrl, kohaKeywordSearchUrl, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords,
+  type KohaSearchBy, biblionumberFromDetailUrl, extractBiblionumbers, kohaDetailUrl, kohaKeywordSearchUrl, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords,
 } from '../../../lib/koha';
 
 export const dynamic = 'force-dynamic';
 
-const querySchema = z.string().trim().min(2, 'กรุณาพิมพ์ชื่อเรื่องอย่างน้อย 2 ตัวอักษร').max(300);
+const querySchema = z.string().trim().min(2, 'กรุณาพิมพ์คำค้นอย่างน้อย 2 ตัวอักษร').max(300);
+const bySchema = z.enum(['title', 'author']).catch('title');
 const TIMEOUT_MS = 12_000;
 const CACHE_MS = 10 * 60_000;
 const MAX_RECORDS = 8;
@@ -50,10 +51,10 @@ async function tryFetch(url: string): Promise<FetchResult> {
 const describeFailure = (step: string, r: Extract<FetchResult, { ok: false }>) =>
   `${step}: ${r.status === 'timeout' ? 'ตอบช้าเกินไป' : r.status === 'network' ? 'เชื่อมต่อไม่ได้' : `HTTP ${r.status}`}${r.detail ? ` — ${r.detail}` : ''}`;
 
-/** ค้นด้วยชื่อเรื่องก่อน ถ้าไม่พบค่อยค้นทุกช่อง (ยิงหน้า opac-search.pl ไม่เกิน 2 ครั้ง กัน mod_evasive บล็อก) */
-async function searchIds(base: string, q: string): Promise<{ ids: string[]; failures: string[]; anyOk: boolean }> {
+/** ค้นตามช่องที่เลือก (ชื่อเรื่อง/ผู้แต่ง) ก่อน ถ้าไม่พบค่อยค้นทุกช่อง (ยิงหน้า opac-search.pl ไม่เกิน 2 ครั้ง กัน mod_evasive บล็อก) */
+async function searchIds(base: string, q: string, by: KohaSearchBy): Promise<{ ids: string[]; failures: string[]; anyOk: boolean }> {
   const attempts: [string, string][] = [
-    ['ค้นชื่อเรื่อง', kohaSearchUrl(base, q)],
+    [by === 'author' ? 'ค้นชื่อผู้แต่ง' : 'ค้นชื่อเรื่อง', kohaSearchUrl(base, q, by)],
     ['ค้นทุกช่อง', kohaKeywordSearchUrl(base, q)],
   ];
   const failures: string[] = [];
@@ -76,14 +77,16 @@ async function searchIds(base: string, q: string): Promise<{ ids: string[]; fail
 export async function GET(req: Request) {
   try {
     assertAdmin(req);
-    const q = querySchema.parse(new URL(req.url).searchParams.get('q') ?? '');
-    const key = q.toLowerCase();
+    const params = new URL(req.url).searchParams;
+    const q = querySchema.parse(params.get('q') ?? '');
+    const by = bySchema.parse(params.get('by') ?? 'title');
+    const key = `${by}:${q.toLowerCase()}`;
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return NextResponse.json(hit.body);
 
     const base = getKohaOpacUrl();
     const opacSearch = kohaKeywordSearchUrl(base, q);
-    const { ids, failures, anyOk } = await searchIds(base, q);
+    const { ids, failures, anyOk } = await searchIds(base, q, by);
     if (!anyOk) {
       throw new AppError(502, 'ค้นใน Koha ไม่ได้ — เซิร์ฟเวอร์ห้องสมุดไม่อนุญาตให้เว็บนี้ค้นหา', {
         steps: failures,
@@ -109,6 +112,7 @@ export async function GET(req: Request) {
     }
     const body = {
       query: q,
+      by,
       opac: base,
       records: records.map((r) => ({ ...r, url: kohaDetailUrl(base, r.biblionumber) })),
     };

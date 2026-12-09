@@ -53,6 +53,7 @@ describe('Koha OPAC / ILS-DI', () => {
     expect(cleanMarcValue('ชื่อเรื่อง /')).toBe('ชื่อเรื่อง');
     expect(cleanMarcValue('กรุงเทพฯ :')).toBe('กรุงเทพฯ');
     expect(cleanMarcValue(' 2568. ')).toBe('2568');
+    expect(kohaSearchUrl('https://lib', 'วราภร', 'author')).toBe('https://lib/cgi-bin/koha/opac-search.pl?idx=au&q=%E0%B8%A7%E0%B8%A3%E0%B8%B2%E0%B8%A0%E0%B8%A3');
     expect(kohaSearchUrl('https://lib', 'การ จัดการ')).toBe('https://lib/cgi-bin/koha/opac-search.pl?idx=ti&q=%E0%B8%81%E0%B8%B2%E0%B8%A3%20%E0%B8%88%E0%B8%B1%E0%B8%94%E0%B8%81%E0%B8%B2%E0%B8%A3');
     expect(biblionumberFromDetailUrl('https://lib/cgi-bin/koha/opac-detail.pl?biblionumber=4521')).toBe('4521');
     expect(biblionumberFromDetailUrl('https://lib/cgi-bin/koha/opac-search.pl?q=x')).toBeNull();

@@ -149,7 +149,7 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-2xl">
                 <label htmlFor="edit-call-number" className="block text-xs font-bold text-amber-800 mb-1.5 flex items-center gap-1.5"><Bookmark className="w-4 h-4 text-amber-600" /> เลขเรียกหนังสือ (Call Number)</label>
-                <div className="flex gap-2"><input id="edit-call-number" type="text" value={form.call_number || ""} onChange={(e) => set("call_number", e.target.value)} className="w-full p-2.5 bg-white border border-amber-200 rounded-xl text-sm font-semibold text-slate-800 outline-none focus:border-amber-400 shadow-sm" placeholder="เช่น วพ 333.72 ว472น 2568" /><KohaCallNumberLookup title={form.title_th || form.title_en || ""} onPick={(cn) => { set("call_number", cn); toast.success(`ใช้เลขเรียกหนังสือ ${cn} จาก Koha แล้ว`); }} /></div>
+                <div className="flex gap-2"><input id="edit-call-number" type="text" value={form.call_number || ""} onChange={(e) => set("call_number", e.target.value)} className="w-full p-2.5 bg-white border border-amber-200 rounded-xl text-sm font-semibold text-slate-800 outline-none focus:border-amber-400 shadow-sm" placeholder="เช่น วพ 333.72 ว472น 2568" /><KohaCallNumberLookup title={form.title_th || form.title_en || ""} author={form.author || ""} onPick={(cn) => { set("call_number", cn); toast.success(`ใช้เลขเรียกหนังสือ ${cn} จาก Koha แล้ว`); }} /></div>
               </div>
               <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-2xl">
                 <label className="block text-xs font-bold text-emerald-800 mb-1.5">DOI (ถ้ามี)</label>

@@ -148,9 +148,11 @@ export function parseKohaRecords(xml: string, ids: string[] = []): KohaRecord[] 
 
 // ค้นผ่านหน้าเว็บ OPAC ปกติ (ไม่ใช้ format=rss: Koha ของมหาวิทยาลัยตอบ 403 กับการค้นแบบ RSS)
 
-/** URL ค้นด้วยชื่อเรื่อง */
-export function kohaSearchUrl(base: string, title: string): string {
-  return `${base}/cgi-bin/koha/opac-search.pl?idx=ti&q=${encodeURIComponent(title)}`;
+export type KohaSearchBy = 'title' | 'author';
+
+/** URL ค้นด้วยชื่อเรื่อง (idx=ti) หรือชื่อผู้แต่ง (idx=au) */
+export function kohaSearchUrl(base: string, q: string, by: KohaSearchBy = 'title'): string {
+  return `${base}/cgi-bin/koha/opac-search.pl?idx=${by === 'author' ? 'au' : 'ti'}&q=${encodeURIComponent(q)}`;
 }
 
 /** ค้นแล้วพบรายการเดียว Koha จะพาไปหน้า opac-detail.pl ทันที — อ่าน biblionumber จาก URL ปลายทาง */
