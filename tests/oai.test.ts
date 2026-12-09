@@ -32,6 +32,8 @@ describe('OAI dates', () => {
   it('until รวมทั้งวัน/ทั้งวินาที', () => {
     expect(untilExclusive(parseOaiDate('2024-01-01')!)).toBe('2024-01-02T00:00:00.000Z');
     expect(untilExclusive(parseOaiDate('2024-01-01T10:20:30Z')!)).toBe('2024-01-01T10:20:31.000Z');
+    // TDC ส่งวันที่ที่ผู้ใช้เลือกเป็นเที่ยงคืน: ต้องรวมทั้งวัน
+    expect(untilExclusive(parseOaiDate('2026-12-09T00:00:00Z')!)).toBe('2026-12-10T00:00:00.000Z');
   });
 
   it('formatDatestamp ตัดมิลลิวินาที', () => {
