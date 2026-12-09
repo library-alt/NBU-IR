@@ -3,7 +3,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bookmark, Calendar, Edit, Loader2, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Bookmark, Calendar, Edit, ExternalLink, Loader2, RotateCcw, Search, Trash2 } from "lucide-react";
 import { MAJOR_FILTER_OPTIONS, RESOURCE_TYPES } from "../constants/catalog";
 import { useToast } from "../components/ui/Toaster";
 import { useJsonQuery } from "../hooks/useJsonQuery";
@@ -11,6 +11,8 @@ import type { Thesis } from "../types/thesis";
 import { errorMessage, fetchJson } from "../utils/http";
 import { EditThesisModal } from "./_components/EditThesisModal";
 import { StatsPanel } from "./_components/StatsPanel";
+import { displayTitle, displayTitleLang, secondaryTitle } from "../lib/title";
+import { getPid } from "../lib/pid";
 
 const PAGE_SIZE = 20;
 const UNSPECIFIED = "ไม่ได้ระบุ";
@@ -51,7 +53,7 @@ export default function AdminDashboard() {
   };
 
   const handleDelete = async (item: Thesis) => {
-    if (!confirm(`คุณแน่ใจหรือไม่ที่จะลบข้อมูล: ${item.title_th} ?\n(การกระทำนี้ไม่สามารถกู้คืนได้)`)) return;
+    if (!confirm(`คุณแน่ใจหรือไม่ที่จะลบข้อมูล: ${item.title_th || item.title_en} ?\n(การกระทำนี้ไม่สามารถกู้คืนได้)`)) return;
     try {
       await fetchJson(`/api/admin?id=${encodeURIComponent(String(item.id))}`, { method: "DELETE" });
       toast.success("ลบข้อมูลแล้ว");
@@ -175,8 +177,11 @@ export default function AdminDashboard() {
                       {item.pid && <span className="block text-[10px] font-mono text-slate-300">{item.pid}</span>}
                     </td>
                     <td className="p-4">
-                      <p className="font-bold text-blue-700 line-clamp-1" title={item.title_th}>{item.title_th}</p>
-                      {item.title_en && <p className="text-sm text-slate-500 italic line-clamp-1">{item.title_en}</p>}
+                      <p className="font-bold text-blue-700 line-clamp-1" lang={displayTitleLang(item)} title={displayTitle(item)}>{displayTitle(item)}</p>
+                      {secondaryTitle(item) && <p className="text-sm text-slate-500 italic line-clamp-1">{secondaryTitle(item)}</p>}
+                      <a href={`/pid/${encodeURIComponent(getPid(item))}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline mt-0.5 mr-2" title="เปิดหน้างานวิจัย (ลิงก์ถาวร)">
+                        <ExternalLink className="w-3 h-3" /> /pid/{getPid(item)}
+                      </a>
                       {item.call_number && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 w-max mt-1">
                           <Bookmark className="w-3 h-3 text-amber-600" /> {item.call_number}

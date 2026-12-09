@@ -5,6 +5,7 @@ import type { Dictionary } from "../../constants";
 import { Highlight } from "../ui/Highlight";
 import { containsAny, snippetAround } from "../../utils/highlight";
 import { FavoriteButton } from "../member/FavoriteButton";
+import { displayTitle, displayTitleLang, secondaryTitle } from '../../lib/title';
 
 interface ThesisCardProps {
   item: Thesis; 
@@ -49,10 +50,10 @@ export function ThesisCard({
         <h3 className="font-bold text-blue-700 dark:text-blue-400 leading-snug text-lg md:text-xl">
           {/* ปุ่มจริง: กด Enter/Space ได้ (WCAG 2.1.1) */}
           <button type="button" onClick={() => { onTrackStat(item.id, 'view'); onSelect(item); }} className="text-left cursor-pointer hover:underline">
-            <Highlight text={item.title_th} words={highlight} />
+            <span lang={displayTitleLang(item)}><Highlight text={displayTitle(item)} words={highlight} /></span>
           </button>
         </h3>
-        {item.title_en && (
+        {secondaryTitle(item) && (
           <p lang="en" onClick={() => { onTrackStat(item.id, 'view'); onSelect(item); }} className="font-semibold text-slate-500 dark:text-slate-400 leading-snug cursor-pointer hover:underline text-base md:text-lg italic">
             <Highlight text={item.title_en} words={highlight} />
           </p>

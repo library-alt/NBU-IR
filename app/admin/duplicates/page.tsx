@@ -29,7 +29,7 @@ function ItemCard({ item, onDelete }: { item?: Thesis; onDelete: () => void }) {
     <div className="flex-1 min-w-0 p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5 text-sm">
       <div className="flex justify-between gap-2">
         <a href={`/thesis/${item.id}`} target="_blank" rel="noopener noreferrer" className="font-bold text-blue-700 hover:underline inline-flex items-start gap-1">
-          #{item.id} {item.title_th} <ExternalLink className="w-3 h-3 mt-1 shrink-0" />
+          #{item.id} {item.title_th || item.title_en} <ExternalLink className="w-3 h-3 mt-1 shrink-0" />
         </a>
       </div>
       {item.title_en && <p className="text-xs italic text-slate-500">{item.title_en}</p>}

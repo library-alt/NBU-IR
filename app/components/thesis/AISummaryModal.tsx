@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useDialog } from "../../hooks/useDialog";
 import { X, Sparkles, Copy, CheckCircle2, ArrowRight, Printer, Download } from "lucide-react";
 import { Thesis } from "../../types/thesis";
+import { displayTitle } from '../../lib/title';
 
 interface AISummaryModalProps {
   thesis: Thesis;
@@ -17,7 +18,7 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
 
   const handleCopy = () => {
     if (!thesis.ai_summary) return;
-    navigator.clipboard.writeText(`${thesis.title_th}\n\nบทสรุปสำหรับผู้บริหารและนักวิจัยโดย AI (AI Executive Summary):\n\n${thesis.ai_summary}`);
+    navigator.clipboard.writeText(`${displayTitle(thesis)}\n\nบทสรุปสำหรับผู้บริหารและนักวิจัยโดย AI (AI Executive Summary):\n\n${thesis.ai_summary}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -60,7 +61,7 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
               Academic AI Executive Summary
             </div>
             <h2 id="ai-summary-title" className="font-extrabold text-slate-900 dark:text-white text-lg md:text-2xl leading-snug">
-              {thesis.title_th}
+              {displayTitle(thesis)}
             </h2>
             {thesis.title_en && (
               <p className="text-xs md:text-sm text-slate-500 italic mt-1.5">{thesis.title_en}</p>
@@ -89,7 +90,7 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
           <div className="hidden print:block border-b pb-4 mb-6 text-center">
              <h1 className="text-xl font-bold text-slate-900">บทสรุปงานวิจัยสำหรับผู้บริหารและนักวิจัย (AI Executive Summary)</h1>
              <p className="text-sm text-slate-600 mt-1">คลังปัญญามหาวิทยาลัยนอร์ทกรุงเทพ (North Bangkok University Repository)</p>
-             <h2 className="text-base font-bold text-blue-800 mt-3">{thesis.title_th}</h2>
+             <h2 className="text-base font-bold text-blue-800 mt-3">{displayTitle(thesis)}</h2>
              <p className="text-xs text-slate-500">ผู้แต่ง: {thesis.author} | ปีที่พิมพ์: {thesis.publish_year}</p>
           </div>
 

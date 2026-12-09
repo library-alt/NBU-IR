@@ -14,6 +14,7 @@ import { toDriveDirectDownload } from "../../utils/drive";
 import { doiUrl } from "../../lib/pid";
 import { FavoriteButton } from "../../components/member/FavoriteButton";
 import { UserMenu } from "../../components/member/UserMenu";
+import { displayTitle, displayTitleLang, secondaryTitle } from '../../lib/title';
 
 interface Props {
   thesis: Thesis;
@@ -85,10 +86,10 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
                 </span>
               )}
             </div>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-blue-800 dark:text-blue-400 leading-snug">
-              {thesis.title_th}
+            <h1 lang={displayTitleLang(thesis)} className="text-2xl md:text-3xl font-extrabold text-blue-800 dark:text-blue-400 leading-snug">
+              {displayTitle(thesis)}
             </h1>
-            {thesis.title_en && (
+            {secondaryTitle(thesis) && (
               <h2 lang="en" className="text-lg md:text-xl font-semibold text-slate-500 dark:text-slate-400 italic leading-snug">
                 {thesis.title_en}
               </h2>

@@ -3,14 +3,18 @@
 
 import { useState } from "react";
 import { toLibraryTitleCase } from "../../lib/title-case";
-import { TextSelect, ArrowRight, Save, Loader2, CheckCircle2, HardDrive, Link as LinkIcon, Plus, Minus, Bookmark, Users, UserCheck, Sparkles } from "lucide-react";
+import { TextSelect, ArrowRight, Save, Loader2, CheckCircle2, HardDrive, Link as LinkIcon, Plus, Minus, Bookmark, Users, UserCheck, Sparkles, ExternalLink, AlertTriangle } from "lucide-react";
 import type { DuplicateCandidate, Thesis } from "../../types/thesis";
 import { EDUCATION_LEVELS, MAJOR_OPTIONS, RESEARCH_TYPES, RESOURCE_TYPES } from "../../constants/catalog";
 import { useToast } from "../../components/ui/Toaster";
 import { stripPersonTitles } from "../../lib/authority/normalize";
 import { toDriveDirectDownload } from "../../utils/drive";
 import { HttpError, errorMessage, fetchJson } from "../../utils/http";
-import { extractPdfText } from "../../utils/pdfChunker";
+import { extractPdfPages } from "../../utils/pdfChunker";
+import { structureThesis, type PageText, type StructuredThesis } from "../../utils/thesisStructure";
+import { parseDegree } from "../../lib/degree";
+import { splitSubjectHeadings } from "../../lib/thesis";
+import { buildIndexChunks, defaultModes, uploadIndexChunks } from "../_lib/chatIndex";
 import { ComboInput } from "../_components/ComboInput";
 import { PossibleDuplicates } from "../_components/PossibleDuplicates";
 
@@ -31,12 +35,44 @@ interface ExtractedPdf {
   sample_size?: string;
   instruments?: string;
   statistics?: string;
+  language?: string;
+  subject_headings?: string[] | string;
+}
+
+interface SummarizeResponse {
+  summary: string;
+  methodology?: Partial<Pick<Thesis, "research_type" | "sample_size" | "instruments" | "statistics">>;
 }
 
 interface ImportResponse {
   success: boolean;
   status: "success" | "duplicate" | "possible_duplicate";
+  id?: string | number;
+  pid?: string | null;
+  title?: string;
   matches?: DuplicateCandidate[];
+}
+
+/** ผลการบันทึก 1 เล่ม (แสดงในกล่องยืนยัน แล้วกด ตกลง เพื่อเริ่มเล่มถัดไป) */
+interface SavedResult {
+  id: string | number;
+  pid: string | null;
+  title: string;
+  chat: "none" | "done" | "failed";
+  chatChunks?: number;
+  chatError?: string;
+}
+
+const MAX_SUMMARY_CHARS = 100_000;
+const META_PAGES = 10;
+
+const pagesToText = (pages: PageText[]) => pages.map((p) => p.lines.join("\n")).join("\n");
+
+/** ข้อความทั้งเล่มสำหรับ AI สรุป (ยาวเกินให้ตัดช่วงกลางเล่ม) */
+function summaryText(text: string): string {
+  return text.length > MAX_SUMMARY_CHARS
+    ? `${text.slice(0, MAX_SUMMARY_CHARS / 2)}\n\n...[ละเว้นเนื้อหากลางเล่ม]...\n\n${text.slice(-MAX_SUMMARY_CHARS / 2)}`
+    : text;
 }
 
 // ตัดตำแหน่งทางวิชาการและคำนำหน้าชื่อ (ใช้ตัวเดียวกับระบบ Authority Control)
@@ -61,49 +97,106 @@ export default function TDCExtractPage() {
   // Checkbox ไม่เผยแพร่บน TDC
   const [isNotPublishedOnTDC, setIsNotPublishedOnTDC] = useState(false);
 
-  // ⭐️ อัปโหลด PDF เพื่อสกัดข้อมูล 10 หน้าแรกอัตโนมัติ
+  // PDF ที่อ่านไว้แล้ว: ใช้เตรียมข้อมูล Chat AI ต่อหลังบันทึก โดยไม่ต้องอัปโหลดซ้ำ
+  const [pdfStructure, setPdfStructure] = useState<StructuredThesis | null>(null);
+  const [pdfName, setPdfName] = useState("");
+  const [prepareChat, setPrepareChat] = useState(true);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [saved, setSaved] = useState<SavedResult | null>(null);
+
+  const degreeInfo = parseDegree(extractedData.major);
+  const curriculum = degreeInfo.degree ? `หลักสูตร${degreeInfo.degree}` : "";
+  const hasTitle = Boolean(extractedData.title_th?.trim() || extractedData.title_en?.trim());
+  const busy = isSaving || isPdfExtracting;
+
+  /** ล้างฟอร์มทั้งหมด เพื่อเริ่มเล่มถัดไป */
+  const resetAll = () => {
+    setRawText("");
+    setExtractedData({});
+    setAuthorList([""]);
+    setCoAuthorList([]);
+    setAdvisorList([]);
+    setIsNotPublishedOnTDC(false);
+    setSaveStatus({ status: "idle", msg: "" });
+    setPossibleDuplicates([]);
+    setPdfStructure(null);
+    setPdfName("");
+    setPrepareChat(true);
+    setProgress(null);
+    setSaved(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // ⭐️ อัปโหลด PDF ครั้งเดียว: อ่านทั้งเล่ม → AI สกัดบรรณานุกรม (10 หน้าแรก) + AI สรุปทั้งเล่ม พร้อมกัน
+  //    และเก็บโครงสร้างเล่มไว้เตรียมข้อมูล Chat AI ตอนบันทึก
   const handleExtractFromPDF = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     setIsPdfExtracting(true);
+    setSaveStatus({ status: 'idle', msg: '' });
+    setPossibleDuplicates([]);
     try {
-      const extractedText = await extractPdfText(file, 10);
-      if (!extractedText.trim()) throw new Error("ไม่สามารถอ่านตัวหนังสือจากไฟล์ PDF ได้");
+      setProgress('กำลังอ่าน PDF...');
+      const pages = await extractPdfPages(file, (done, total) => setProgress(`กำลังอ่าน PDF หน้า ${done}/${total}`));
+      const metaText = pagesToText(pages.slice(0, META_PAGES));
+      if (!metaText.trim()) throw new Error("ไม่สามารถอ่านตัวหนังสือจากไฟล์ PDF ได้ (อาจเป็นไฟล์สแกนภาพ)");
 
-      const data = await fetchJson<ExtractedPdf>('/api/admin/extract-pdf', { method: 'POST', json: { text: extractedText } });
+      setProgress('AI กำลังสกัดข้อมูลบรรณานุกรมและสรุปเนื้อหาทั้งเล่ม...');
+      const [metaResult, summaryResult] = await Promise.allSettled([
+        fetchJson<ExtractedPdf>('/api/admin/extract-pdf', { method: 'POST', json: { text: metaText } }),
+        fetchJson<SummarizeResponse>('/api/admin/summarize', { method: 'POST', json: { text: summaryText(pagesToText(pages)) } }),
+      ]);
+      if (metaResult.status === 'rejected') throw metaResult.reason;
+      const data = metaResult.value;
+      const summary = summaryResult.status === 'fulfilled' ? summaryResult.value : null;
+      const method = summary?.methodology ?? {};
+      const headings = Array.isArray(data.subject_headings) ? data.subject_headings.join('\n') : data.subject_headings || '';
+      // เล่มภาษาอังกฤษ: ไม่มีชื่อภาษาไทย (กันกรณี AI แปลชื่อมาเอง)
+      const englishOnly = data.language === 'eng';
 
       setExtractedData(prev => ({
         ...prev,
-        title_th: data.title_th || '',
+        title_th: englishOnly ? '' : data.title_th || '',
         title_en: data.title_en || '',
         publish_year: data.publish_year || '',
         education_level: data.education_level || '',
         major: data.major || '',
         resource_type: data.resource_type || 'วิทยานิพนธ์',
         keywords: data.keywords || '',
+        subject_headings: splitSubjectHeadings(headings).join('\n'),
         abstract_th: data.abstract_th || '',
         abstract_en: data.abstract_en || '',
-        research_type: data.research_type || '',
-        sample_size: data.sample_size || '',
-        instruments: data.instruments || '',
-        statistics: data.statistics || '',
+        ai_summary: summary?.summary || prev.ai_summary || '',
+        research_type: method.research_type || data.research_type || '',
+        sample_size: method.sample_size || data.sample_size || '',
+        instruments: method.instruments || data.instruments || '',
+        statistics: method.statistics || data.statistics || '',
       }));
 
       if (data.author) setAuthorList([data.author]);
       if (data.co_authors && Array.isArray(data.co_authors)) setCoAuthorList(data.co_authors);
-      
       // ตัดตำแหน่งทางวิชาการของอาจารย์ที่ปรึกษาออก
       if (data.advisors && Array.isArray(data.advisors)) {
         setAdvisorList(data.advisors.map((adv: string) => cleanAdvisorTitle(adv)));
       }
 
-      toast.success("AI สกัดข้อมูลจาก 10 หน้าแรกสำเร็จ กรุณาตรวจสอบก่อนบันทึก");
+      const structure = structureThesis(pages);
+      setPdfStructure(structure.sections.length > 0 ? structure : null);
+      setPdfName(file.name);
+      setPrepareChat(structure.sections.length > 0);
+
+      if (summaryResult.status === 'rejected') {
+        toast.error(`สกัดข้อมูลบรรณานุกรมแล้ว แต่ AI สรุปเนื้อหาไม่สำเร็จ: ${errorMessage(summaryResult.reason)}`);
+      } else {
+        toast.success(`AI อ่าน PDF ${pages.length} หน้าเสร็จแล้ว: สกัดข้อมูล + สรุปเนื้อหาเรียบร้อย กรุณาตรวจสอบก่อนบันทึก`);
+      }
     } catch (err) {
       toast.error("สกัดข้อมูลล้มเหลว: " + errorMessage(err));
     } finally {
       setIsPdfExtracting(false);
-      e.target.value = '';
+      setProgress(null);
     }
   };
 
@@ -124,6 +217,7 @@ export default function TDCExtractPage() {
     };
     
     const keywordsList: string[] = [];
+    const headingList: string[] = [];
     const abstracts: string[] = [];
     const extractedAdvisors: string[] = [];
     const extractedCoAuthors: string[] = [];
@@ -169,7 +263,8 @@ export default function TDCExtractPage() {
           i++;
         }
         ctrlSubj = ctrlSubj.replace(/\s+/g, ' ').trim();
-        if (ctrlSubj && !keywordsList.includes(ctrlSubj)) keywordsList.push(ctrlSubj);
+        // หัวเรื่องควบคุม (ThaSH) → ช่องหัวเรื่อง
+        if (ctrlSubj && !headingList.includes(ctrlSubj)) headingList.push(ctrlSubj);
       }
       else if (tag === 'DC.Description.Abstract' || (tag === 'DescriptionAbstract' && nextLine !== 'Publisher')) {
         const abs = val || nextLine;
@@ -237,6 +332,7 @@ export default function TDCExtractPage() {
     }
 
     if (keywordsList.length > 0) parsed.keywords = keywordsList.join(', ');
+    if (headingList.length > 0) parsed.subject_headings = headingList.join('\n');
     if (abstracts.length > 0) parsed.abstract_th = abstracts[0];
     if (abstracts.length > 1) parsed.abstract_en = abstracts[1];
 
@@ -244,14 +340,22 @@ export default function TDCExtractPage() {
     setAdvisorList(extractedAdvisors);
     if (isNotPublishedOnTDC) parsed.tdc_url = '';
 
+    // เล่มภาษาอังกฤษใน TDC: DC.Title เป็นชื่ออังกฤษ → ย้ายไปช่องชื่ออังกฤษ
+    if (parsed.title_th && !/[\u0E00-\u0E7F]/.test(parsed.title_th) && !parsed.title_en) {
+      parsed.title_en = parsed.title_th;
+      parsed.title_th = '';
+    }
+
     setExtractedData(parsed);
+    setPdfStructure(null);
+    setPdfName('');
     setSaveStatus({status: 'idle', msg: ''});
     setPossibleDuplicates([]);
   };
 
   const handleSaveToDB = async (force = false) => {
-    if (!extractedData.title_th) {
-      toast.error("ไม่พบชื่อเรื่องวิทยานิพนธ์ กรุณาตรวจสอบข้อมูล");
+    if (!hasTitle) {
+      toast.error("กรุณากรอกชื่อเรื่องอย่างน้อย 1 ภาษา (ไทย หรือ อังกฤษ สำหรับงานภาษาอังกฤษ)");
       return;
     }
 
@@ -281,12 +385,38 @@ export default function TDCExtractPage() {
       'กลุ่มตัวอย่าง': extractedData.sample_size || '',
       'เครื่องมือวิจัย': extractedData.instruments || '',
       'สถิติที่ใช้': extractedData.statistics || '',
+      'คณะ': extractedData.faculty || '',
+      'หัวเรื่อง': extractedData.subject_headings || '',
+      'DOI': extractedData.doi || '',
+      'ai_summary': extractedData.ai_summary || '',
     };
 
     try {
       const data = await fetchJson<ImportResponse>('/api/admin/import', { method: 'POST', json: { row, force } });
-      if (data.status === 'duplicate') setSaveStatus({status: 'duplicate', msg: 'มีข้อมูลนี้ในระบบแล้ว (ชื่อเรื่องและประเภทตรงกัน)'});
-      else setSaveStatus({status: 'success', msg: 'บันทึกข้อมูลและสร้าง AI Embedding สำเร็จแล้ว!'});
+      if (data.status === 'duplicate') {
+        setSaveStatus({status: 'duplicate', msg: 'มีข้อมูลนี้ในระบบแล้ว (ชื่อเรื่องและประเภทตรงกัน)'});
+        return;
+      }
+      const result: SavedResult = {
+        id: data.id ?? '',
+        pid: data.pid ?? null,
+        title: data.title || extractedData.title_th || extractedData.title_en || '',
+        chat: 'none',
+      };
+      // เตรียมข้อมูล Chat AI จาก PDF ที่อ่านไว้แล้ว (ไม่ต้องอัปโหลดซ้ำ)
+      if (pdfStructure && prepareChat && data.id !== undefined) {
+        try {
+          setProgress('กำลังเตรียมข้อมูล Chat AI...');
+          const chunks = await buildIndexChunks(pdfStructure, defaultModes(pdfStructure), setProgress);
+          await uploadIndexChunks(data.id, chunks, setProgress);
+          result.chat = 'done';
+          result.chatChunks = chunks.length;
+        } catch (chatErr) {
+          result.chat = 'failed';
+          result.chatError = errorMessage(chatErr);
+        }
+      }
+      setSaved(result);
     } catch (err) {
       const body = err instanceof HttpError ? (err.body as ImportResponse | null) : null;
       if (body?.status === 'possible_duplicate') {
@@ -297,8 +427,12 @@ export default function TDCExtractPage() {
       }
     } finally {
       setIsSaving(false);
+      setProgress(null);
     }
   };
+
+  const set = <K extends keyof Thesis>(key: K, value: Thesis[K]) => setExtractedData((prev) => ({ ...prev, [key]: value }));
+  const recordUrl = saved ? (saved.pid ? `/pid/${encodeURIComponent(saved.pid)}` : `/thesis/${saved.id}`) : '';
 
   return (
     <div className="p-6 md:p-10 max-w-7xl mx-auto text-slate-800 bg-slate-100 min-h-screen flex flex-col">
@@ -309,16 +443,17 @@ export default function TDCExtractPage() {
           <h1 className="text-3xl font-extrabold text-blue-700 flex items-center gap-3">
             <TextSelect className="w-8 h-8" /> คัดลอก Metadata จาก TDC / PDF
           </h1>
-          <p className="text-slate-500 font-medium mt-1">คัดลอกข้อความ TDC หรืออัปโหลดไฟล์ PDF 10 หน้าแรก ระบบจะสกัดข้อมูลให้ครบถ้วนในที่เดียว</p>
+          <p className="text-slate-500 font-medium mt-1">คัดลอกข้อความ TDC หรืออัปโหลดไฟล์ PDF ทั้งเล่มครั้งเดียว — AI สกัดบรรณานุกรม สรุปเนื้อหา และเตรียม Chat AI ให้</p>
         </div>
 
         {/* ปุ่มอัปโหลด PDF สกัด 10 หน้าแรก */}
         <div>
-          <input type="file" accept="application/pdf" id="extract-pdf-btn" onChange={handleExtractFromPDF} className="hidden" />
-          <label htmlFor="extract-pdf-btn" className="cursor-pointer bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold py-3 px-5 rounded-2xl flex items-center gap-2 transition-all shadow-md hover:scale-105 active:scale-95 text-sm">
+          <input type="file" accept="application/pdf" id="extract-pdf-btn" onChange={handleExtractFromPDF} className="hidden" disabled={busy} />
+          <label htmlFor="extract-pdf-btn" className={`${busy ? "pointer-events-none opacity-70 " : ""}cursor-pointer bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold py-3 px-5 rounded-2xl flex items-center gap-2 transition-all shadow-md hover:scale-105 active:scale-95 text-sm`}>
             {isPdfExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-amber-300" />}
-            <span>{isPdfExtracting ? 'กำลังอ่าน 10 หน้าแรก...' : '⚡ อัปโหลด PDF สกัดข้อมูลอัตโนมัติ (10 หน้าแรก)'}</span>
+            <span>{isPdfExtracting ? 'กำลังประมวลผล PDF...' : '⚡ อัปโหลด PDF ทั้งเล่ม (สกัดข้อมูล + AI สรุป)'}</span>
           </label>
+          {progress && <p role="status" className="mt-2 text-xs font-semibold text-emerald-700 text-right">{progress}</p>}
         </div>
       </div>
 
@@ -346,13 +481,19 @@ export default function TDCExtractPage() {
           <h2 className="font-bold text-lg mb-4 text-slate-700">2. ผลลัพธ์ที่ดึงได้ (Extracted Data)</h2>
           
           <div className="flex-1 overflow-y-auto pr-2 space-y-4">
-            <div><label className="block text-xs font-bold text-slate-400 mb-1">ชื่อเรื่อง (TH)</label><input type="text" value={extractedData.title_th || ''} onChange={e => setExtractedData({...extractedData, title_th: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-blue-700 outline-none focus:border-blue-400" /></div>
+            <div><label htmlFor="tdc-title-th" className="block text-xs font-bold text-slate-500 mb-1">ชื่อเรื่อง (TH) <span className="font-normal text-slate-400">— งานภาษาอังกฤษเว้นว่างได้</span></label><input id="tdc-title-th" type="text" value={extractedData.title_th || ''} onChange={e => setExtractedData({...extractedData, title_th: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-blue-700 outline-none focus:border-blue-400" /></div>
             <div><label htmlFor="tdc-title-en" className="block text-xs font-bold text-slate-500 mb-1">ชื่อเรื่อง (EN)</label><div className="flex gap-2"><input id="tdc-title-en" type="text" value={extractedData.title_en || ''} onChange={e => setExtractedData({...extractedData, title_en: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400" /><button type="button" onClick={() => setExtractedData({...extractedData, title_en: toLibraryTitleCase(extractedData.title_en)})} title="ปรับตัวพิมพ์ตามหลักบรรณารักษ์ (คำแรกตัวใหญ่ ชื่อเฉพาะตัวใหญ่ ที่เหลือตัวเล็ก)" aria-label="ปรับตัวพิมพ์ชื่อเรื่องภาษาอังกฤษ" className="shrink-0 px-3 rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700">Aa</button></div></div>
             
-            {/* เลขเรียกหนังสือ */}
+            {/* เลขเรียกหนังสือ + DOI */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="bg-amber-50/60 p-3 rounded-xl border border-amber-200">
               <label className="block text-xs font-bold text-amber-800 mb-1 flex items-center gap-1.5"><Bookmark className="w-3.5 h-3.5" /> เลขเรียกหนังสือ (Call Number)</label>
               <input type="text" value={extractedData.call_number || ''} onChange={e => setExtractedData({...extractedData, call_number: e.target.value})} className="w-full p-2 bg-white border border-amber-200 rounded-lg text-sm font-semibold text-slate-800 outline-none focus:border-amber-400" placeholder="เช่น วพ 333.72 ว472น 2568" />
+            </div>
+            <div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200">
+              <label htmlFor="tdc-doi" className="block text-xs font-bold text-emerald-800 mb-1">DOI (ถ้ามี)</label>
+              <input id="tdc-doi" type="text" value={extractedData.doi || ''} onChange={e => set('doi', e.target.value)} className="w-full p-2 bg-white border border-emerald-200 rounded-lg text-sm font-mono text-slate-800 outline-none focus:border-emerald-400" placeholder="เช่น 10.14456/nbu.2025.12" />
+            </div>
             </div>
 
             {/* ผู้จัดทำหลัก */}
@@ -429,13 +570,25 @@ export default function TDCExtractPage() {
                 <ComboInput value={extractedData.education_level || ''} onChange={v => setExtractedData({...extractedData, education_level: v})} options={EDUCATION_LEVELS} placeholder="เลือก/พิมพ์" inputClassName={comboClass} />
               </div>
               <div className="relative">
-                <label className="block text-xs font-bold text-slate-400 mb-1">สาขาวิชา</label>
+                <label className="block text-xs font-bold text-slate-400 mb-1">หลักสูตร / สาขาวิชา</label>
                 <ComboInput value={extractedData.major || ''} onChange={v => setExtractedData({...extractedData, major: v})} options={MAJOR_OPTIONS} placeholder="เลือก/พิมพ์" inputClassName={comboClass} listClassName="w-[280px]" />
               </div>
               <div className="relative">
                 <label className="block text-xs font-bold text-slate-400 mb-1">ประเภททรัพยากร</label>
                 <ComboInput value={extractedData.resource_type || ''} onChange={v => setExtractedData({...extractedData, resource_type: v})} options={RESOURCE_TYPES} placeholder="เลือก/พิมพ์" inputClassName={comboClass} listClassName="right-0 w-[280px]" />
               </div>
+            </div>
+
+            {/* คณะ / หลักสูตร / ปริญญา / สาขา (เหมือนฟอร์มแก้ไข) */}
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div><label htmlFor="tdc-faculty" className="block text-xs font-bold text-slate-500 mb-1">คณะ (Faculty)</label><input id="tdc-faculty" type="text" value={extractedData.faculty || ''} onChange={e => set('faculty', e.target.value)} className={comboClass} placeholder="เช่น คณะบริหารธุรกิจ" /></div>
+                <div><span className="block text-xs font-bold text-slate-500 mb-1">หลักสูตร (Curriculum)</span><p className="p-2.5 border border-slate-200 rounded-lg bg-white text-sm text-slate-700 min-h-[42px]">{curriculum || <span className="text-slate-500">— เลือกในช่อง “หลักสูตร / สาขาวิชา” —</span>}</p></div>
+              </div>
+              <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-3 text-xs">
+                <div className="flex gap-1.5"><dt className="font-bold text-slate-600">ชื่อปริญญา:</dt><dd className="text-slate-800">{degreeInfo.degree || "-"}</dd></div>
+                <div className="flex gap-1.5"><dt className="font-bold text-slate-600">สาขาวิชา:</dt><dd className="text-slate-800">{degreeInfo.discipline || "-"}</dd></div>
+              </dl>
             </div>
 
             {/* โซนลิงก์ TDC + Checkbox */}
@@ -455,6 +608,11 @@ export default function TDCExtractPage() {
               <input type="text" value={extractedData.drive_url || ''} onChange={e => setExtractedData({...extractedData, drive_url: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-emerald-600 outline-none focus:border-emerald-400" placeholder="วางลิงก์ Google Drive" />
             </div>
 
+            <div>
+              <label htmlFor="tdc-subject-headings" className="block text-xs font-bold text-slate-500 mb-1">หัวเรื่อง (Subject Heading)</label>
+              <textarea id="tdc-subject-headings" value={extractedData.subject_headings || ''} onChange={e => set('subject_headings', e.target.value)} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-20" placeholder={"บรรทัดละ 1 หัวเรื่อง เช่น\nการจัดการ -- วิจัย\n(เล่มภาษาอังกฤษ: Management -- Research)"} />
+              <p className="mt-1 text-xs text-slate-500">เล่มภาษาไทยใช้หัวเรื่องภาษาไทย เล่มภาษาอังกฤษใช้หัวเรื่องภาษาอังกฤษตามเล่ม · ส่งออก MARC 650</p>
+            </div>
             <div><label className="block text-xs font-bold text-slate-400 mb-1">คำสืบค้น (Keywords)</label><textarea value={extractedData.keywords || ''} onChange={e => setExtractedData({...extractedData, keywords: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-20" /></div>
             <div><label className="block text-xs font-bold text-slate-400 mb-1">บทคัดย่อ (TH)</label><textarea value={extractedData.abstract_th || ''} onChange={e => setExtractedData({...extractedData, abstract_th: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-24" /></div>
             {/* ระเบียบวิธีวิจัย (AI สกัดจากบทคัดย่อ) — ใช้เป็นตัวกรองในหน้าค้นหา */}
@@ -478,6 +636,20 @@ export default function TDCExtractPage() {
             </div>
             <div><label className="block text-xs font-bold text-slate-400 mb-1">บทคัดย่อ (EN)</label><textarea value={extractedData.abstract_en || ''} onChange={e => setExtractedData({...extractedData, abstract_en: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-24" /></div>
 
+            {/* AI สรุปเนื้อหา + Chat AI (ได้จากการอัปโหลด PDF ครั้งเดียวด้านบน) */}
+            <div className="p-3 border-2 border-indigo-100 bg-indigo-50/50 rounded-xl space-y-2">
+              <label htmlFor="tdc-ai-summary" className="block text-xs font-bold text-indigo-800">✨ AI สรุปเนื้อหา (AI Summary)</label>
+              <textarea id="tdc-ai-summary" value={extractedData.ai_summary || ''} onChange={e => set('ai_summary', e.target.value)} className="w-full p-3 border border-indigo-200 rounded-lg outline-none focus:border-indigo-500 min-h-[140px] text-sm leading-relaxed bg-white" placeholder="อัปโหลด PDF ทั้งเล่มด้วยปุ่มสีเขียวด้านบน AI จะสรุปเนื้อหามาไว้ที่นี่อัตโนมัติ" />
+              {pdfStructure ? (
+                <label className="flex items-start gap-2 text-xs text-indigo-900 cursor-pointer">
+                  <input type="checkbox" checked={prepareChat} onChange={e => setPrepareChat(e.target.checked)} className="mt-0.5 w-4 h-4 rounded" />
+                  <span>⚡ เตรียมข้อมูล Chat AI จากไฟล์ <b>{pdfName}</b> ต่อทันทีหลังบันทึก ({pdfStructure.sections.length} ส่วน — ข้ามปก บรรณานุกรม และภาคผนวกอัตโนมัติ)</span>
+                </label>
+              ) : (
+                <p className="text-xs text-slate-500">ยังไม่ได้อัปโหลด PDF — ถ้าอัปโหลด ระบบจะเตรียม Chat AI ให้ตอนบันทึกด้วย</p>
+              )}
+            </div>
+
           </div>
 
           <div className="pt-4 border-t border-slate-100 mt-4">
@@ -495,13 +667,43 @@ export default function TDCExtractPage() {
                  </button>
                </div>
              )}
-             <button onClick={() => handleSaveToDB()} disabled={!extractedData.title_th || isSaving || isPdfExtracting} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-md cursor-pointer">
+             <button onClick={() => handleSaveToDB()} disabled={!hasTitle || busy} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-md cursor-pointer">
                 {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />} 
-                {isSaving ? 'กำลังบันทึกลงฐานข้อมูล...' : 'บันทึกลงฐานข้อมูล (Save to Database)'}
+                {isSaving ? (progress || 'กำลังบันทึกลงฐานข้อมูล...') : 'บันทึกลงฐานข้อมูล (Save to Database)'}
               </button>
           </div>
         </div>
       </div>
+
+      {/* กล่องแจ้งผลการบันทึก: กด ตกลง เพื่อล้างฟอร์มและทำเล่มถัดไป */}
+      {saved && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="saved-title" aria-describedby="saved-desc" className="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="w-10 h-10 text-emerald-600 shrink-0" />
+              <div>
+                <h2 id="saved-title" className="text-xl font-extrabold text-emerald-700">ดำเนินการเสร็จเรียบร้อยแล้ว</h2>
+                <p id="saved-desc" className="text-sm text-slate-600">บันทึกข้อมูลและสร้าง AI Embedding สำเร็จ</p>
+              </div>
+            </div>
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5 text-sm">
+              <p className="font-bold text-blue-700">{saved.title}</p>
+              {saved.pid && <p className="font-mono text-xs text-slate-500">{saved.pid}</p>}
+              <a href={recordUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:underline text-xs font-bold break-all">
+                {recordUrl} <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              {extractedData.ai_summary ? <p className="text-xs text-emerald-700">✓ บันทึก AI สรุปเนื้อหาแล้ว</p> : null}
+              {saved.chat === 'done' && <p className="text-xs text-emerald-700">✓ เตรียมข้อมูล Chat AI แล้ว ({saved.chatChunks} ส่วน)</p>}
+              {saved.chat === 'failed' && (
+                <p className="text-xs text-amber-700 flex items-start gap-1"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> เตรียม Chat AI ไม่สำเร็จ: {saved.chatError} — เปิดแก้ไขเล่มนี้ในหน้าจัดการข้อมูลเพื่อทำใหม่ได้</p>
+              )}
+            </div>
+            <button type="button" autoFocus onClick={resetAll} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl">
+              ตกลง (ล้างข้อมูล เริ่มเล่มถัดไป)
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
