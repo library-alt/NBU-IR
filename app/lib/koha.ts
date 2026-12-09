@@ -75,7 +75,7 @@ function ilsdiItems(block: string): KohaItem[] {
   return [...items.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => ({
     callNumber: cleanMarcValue(tagText(m[1], 'itemcallnumber')) || null,
     barcode: tagText(m[1], 'barcode') || null,
-    branch: tagText(m[1], 'homebranch') || tagText(m[1], 'holdingbranch') || null,
+    branch: tagText(m[1], 'homebranchname') || tagText(m[1], 'homebranch') || tagText(m[1], 'holdingbranchname') || null,
     itemType: tagText(m[1], 'itype') || null,
   }));
 }

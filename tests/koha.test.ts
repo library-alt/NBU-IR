@@ -37,13 +37,13 @@ describe('Koha OPAC / ILS-DI', () => {
   it('อ่านคำตอบ ILS-DI GetRecords ที่ escape MARCXML ไว้ และใช้ตัวเล่มจาก <items>', () => {
     const noItems = marc.replace(/<datafield tag="952"[\s\S]*?<\/datafield>/g, '');
     const xml = `<?xml version="1.0"?><GetRecords>
-      <record><biblionumber>77</biblionumber><items><item><biblionumber>77</biblionumber><itemcallnumber>วพ 658.3 ป623ก 2568</itemcallnumber><barcode>B0001</barcode><homebranch>MAIN</homebranch></item></items><marcxml>${escape(noItems)}</marcxml></record>
+      <record><biblionumber>77</biblionumber><items><item><biblionumber>77</biblionumber><itemcallnumber>วพ 658.3 ป623ก 2568</itemcallnumber><barcode>B0001</barcode><homebranch>30000</homebranch><homebranchname>สำนักหอสมุด ศูนย์การศึกษานอกที่ตั้งนนทบุรี</homebranchname></item></items><marcxml>${escape(noItems)}</marcxml></record>
       <record><biblionumber>90</biblionumber><marcxml><![CDATA[${noItems.replace('<subfield code="c">77</subfield>', '<subfield code="c">90</subfield>').replace('การเตรียม', 'เล่มที่สอง')}]]></marcxml></record>
     </GetRecords>`;
     const records = parseKohaRecords(xml, ['77', '90']);
     expect(records.map((r) => r.biblionumber)).toEqual(['77', '90']);
     expect(records[0].callNumbers).toEqual(['วพ 658.3 ป623ก 2568']);
-    expect(records[0].items[0]).toMatchObject({ barcode: 'B0001', branch: 'MAIN' });
+    expect(records[0].items[0]).toMatchObject({ barcode: 'B0001', branch: 'สำนักหอสมุด ศูนย์การศึกษานอกที่ตั้งนนทบุรี' });
     // ไม่มีตัวเล่ม: ใช้เลขเรียกจาก 090
     expect(records[1].title.startsWith('เล่มที่สอง')).toBe(true);
     expect(records[1].callNumbers).toEqual(['วพ 658.3 ป623ก 2568']);

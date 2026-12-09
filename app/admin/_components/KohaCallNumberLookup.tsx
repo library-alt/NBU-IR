@@ -102,6 +102,9 @@ export function KohaCallNumberLookup({ title, onPick }: Props) {
                     {r.note && <div className="flex gap-1.5 sm:col-span-2"><dt className="font-bold text-slate-500 shrink-0">หมายเหตุ:</dt><dd>{r.note}</dd></div>}
                     <div className="flex gap-1.5"><dt className="font-bold text-slate-500">Biblionumber:</dt><dd className="font-mono">{r.biblionumber}</dd></div>
                     <div className="flex gap-1.5"><dt className="font-bold text-slate-500">จำนวนตัวเล่ม:</dt><dd>{r.items.length}</dd></div>
+                    {r.items.some((it) => it.branch) && (
+                      <div className="flex gap-1.5 sm:col-span-2"><dt className="font-bold text-slate-500 shrink-0">ห้องสมุด:</dt><dd>{Array.from(new Set(r.items.map((it) => it.branch).filter(Boolean))).join(", ")}</dd></div>
+                    )}
                   </dl>
                   {r.callNumbers.length > 0 ? (
                     <div className="flex flex-wrap gap-2 pt-1">
