@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MARC_ID_PREFIX, splitCallNumber, thesisToMarc, toIso2709File, toMarcText, toMarcXml, type MarcDataField, type MarcRecord,
+  MARC_ID_PREFIX, parseDegree, splitCallNumber, thesisToMarc, toIso2709File, toMarcText, toMarcXml, type MarcDataField, type MarcRecord,
 } from '../app/lib/marc';
 
 const thesis = {
@@ -63,13 +63,22 @@ describe('MARC 21', () => {
     expect(subs(field(r, '245')[0])).toEqual({ a: `${thesis.title_th} /`, c: 'เหลียง เจียหลิน.' });
     expect(subs(field(r, '246')[0])).toEqual({ a: thesis.title_en });
     expect(subs(field(r, '260')[0])).toEqual({ a: 'กรุงเทพฯ :', b: `${thesis.major} มหาวิทยาลัยนอร์ทกรุงเทพ,`, c: '2568.' });
-    expect(subs(field(r, '502')[0]).a).toBe(`ดุษฎีนิพนธ์ (${thesis.major})--มหาวิทยาลัยนอร์ทกรุงเทพ, 2568`);
+    expect(subs(field(r, '502')[0])).toEqual({ b: 'ปรัชญาดุษฎีบัณฑิต', c: 'มหาวิทยาลัยนอร์ทกรุงเทพ', d: '2568', g: 'การพัฒนาธุรกิจและทุนมนุษย์' });
     expect(field(r, '520').map((f) => subs(f).a)).toEqual(['บทคัดย่อภาษาไทย มีอักขระควบคุม', 'English abstract.']);
     expect(field(r, '653').map((f) => subs(f).a)).toEqual(['การตลาด', 'ชาลิ่วเป่า', 'การแข่งขัน']);
     expect(field(r, '700').map(subs)).toEqual([{ a: 'ผศ.ดร.สมชาย ใจดี', e: 'อาจารย์ที่ปรึกษา' }]);
     expect(subs(field(r, '856')[0]).u).toBe('https://nbu-ir.vercel.app/pid/NBU-IR-004793');
     expect(subs(field(r, '942')[0])).toEqual({ 2: 'lcc', c: 'RE' });
     expect(r.fields.some((f) => f.tag === '952')).toBe(false);
+  });
+
+  it('parses degree and discipline for 502 $b/$g (ThaiLIS/TDC)', () => {
+    expect(parseDegree('หลักสูตรรัฐประศาสนศาสตรมหาบัณฑิต สาขาวิชาการจัดการภาครัฐและเอกชน')).toEqual({ degree: 'รัฐประศาสนศาสตรมหาบัณฑิต', discipline: 'การจัดการภาครัฐและเอกชน' });
+    expect(parseDegree('บริหารธุรกิจมหาบัณฑิต')).toEqual({ degree: 'บริหารธุรกิจมหาบัณฑิต', discipline: null });
+    expect(parseDegree('สาขาวิชาการจัดการ')).toEqual({ degree: null, discipline: 'การจัดการ' });
+    expect(parseDegree('')).toEqual({ degree: null, discipline: null });
+    const r = thesisToMarc({ ...thesis, major: 'การจัดการ' }, options);
+    expect(subs(field(r, '502')[0]).a).toBe('ดุษฎีนิพนธ์ (การจัดการ)--มหาวิทยาลัยนอร์ทกรุงเทพ, 2568');
   });
 
   it('splits call numbers into class ($a) and cutter + year ($b)', () => {
