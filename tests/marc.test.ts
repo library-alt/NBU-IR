@@ -81,6 +81,15 @@ describe('MARC 21', () => {
     expect(subs(field(r, '502')[0]).a).toBe('ดุษฎีนิพนธ์ (การจัดการ)--มหาวิทยาลัยนอร์ทกรุงเทพ, 2568');
   });
 
+  it('exports Thai subject headings as 650 _7 $a (ThaiLIS/TDC)', () => {
+    const r = thesisToMarc({ ...thesis, subject_headings: 'มวย -- การบริหาร -- วิจัย\n\n การจัดการ  -- วิจัย ;มวย -- การบริหาร -- วิจัย' }, options);
+    expect(field(r, '650').map((f) => [f.ind1, f.ind2, subs(f).a])).toEqual([
+      [' ', '7', 'มวย -- การบริหาร -- วิจัย'],
+      [' ', '7', 'การจัดการ -- วิจัย'],
+    ]);
+    expect(field(thesisToMarc(thesis, options), '650')).toEqual([]);
+  });
+
   it('splits call numbers into class ($a) and cutter + year ($b)', () => {
     expect(splitCallNumber('ดน ปร.ด.พธท ห735ก 2568')).toEqual([{ code: 'a', value: 'ดน ปร.ด.พธท' }, { code: 'b', value: 'ห735ก 2568' }]);
     expect(splitCallNumber('HF5415 ก123')).toEqual([{ code: 'a', value: 'HF5415' }, { code: 'b', value: 'ก123' }]);

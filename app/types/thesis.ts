@@ -24,6 +24,8 @@ export interface Thesis {
   major?: string;
   /** คณะ (migration 20261209000010) */
   faculty?: string | null;
+  /** หัวเรื่องภาษาไทย บรรทัดละ 1 หัวเรื่อง (migration 20261209000011) */
+  subject_headings?: string | null;
   resource_type?: string;
   abstract_th?: string;
   abstract_en?: string;
