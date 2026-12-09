@@ -55,3 +55,12 @@ export function getHybridSearchConfig() {
 export function getKohaOpacUrl(): string {
   return (optionalEnv('KOHA_OPAC_URL') || 'https://lib.northbkk.ac.th').replace(/\/+$/, '');
 }
+
+/**
+ * รหัสที่แนบท้ายคำค้นไป Koha (`&nbuir_key=…`) ให้ผู้ดูแล Koha ตั้ง fail2ban ignoreregex ยกเว้นคำค้นจากเว็บนี้
+ * (IP ของ Vercel เปลี่ยนตลอด จึงใช้ ignoreip ไม่ได้) — ไม่บังคับ; ใช้ได้เฉพาะตัวอักษร/ตัวเลข
+ */
+export function getKohaAccessKey(): string | null {
+  const key = optionalEnv('KOHA_ACCESS_KEY')?.trim();
+  return key && /^[A-Za-z0-9_-]{16,128}$/.test(key) ? key : null;
+}

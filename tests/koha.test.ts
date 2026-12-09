@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { biblionumberFromDetailUrl, cleanMarcValue, extractBiblionumbers, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords } from '../app/lib/koha';
+import { withKohaAccessKey, biblionumberFromDetailUrl, cleanMarcValue, extractBiblionumbers, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords } from '../app/lib/koha';
 
 const marc = `<record xmlns="http://www.loc.gov/MARC21/slim">
   <leader>00000nam a22000007a 4500</leader>
@@ -58,5 +58,12 @@ describe('Koha OPAC / ILS-DI', () => {
     expect(biblionumberFromDetailUrl('https://lib/cgi-bin/koha/opac-detail.pl?biblionumber=4521')).toBe('4521');
     expect(biblionumberFromDetailUrl('https://lib/cgi-bin/koha/opac-search.pl?q=x')).toBeNull();
     expect(kohaRecordsUrl('https://lib', ['1', '2'])).toBe('https://lib/cgi-bin/koha/ilsdi.pl?service=GetRecords&id=1+2');
+  });
+});
+
+describe('withKohaAccessKey', () => {
+  it('appends the key only when set', () => {
+    expect(withKohaAccessKey('https://lib/x.pl?q=a', null)).toBe('https://lib/x.pl?q=a');
+    expect(withKohaAccessKey('https://lib/x.pl?q=a', 'abc123')).toBe('https://lib/x.pl?q=a&nbuir_key=abc123');
   });
 });
