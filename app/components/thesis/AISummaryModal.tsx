@@ -6,6 +6,7 @@ import { useDialog } from "../../hooks/useDialog";
 import { X, Sparkles, Copy, CheckCircle2, ArrowRight, Printer, Download } from "lucide-react";
 import { Thesis } from "../../types/thesis";
 import { displayTitle } from '../../lib/title';
+import { boldSegments, formatSummary, summaryLines } from "../../lib/summary-format";
 
 interface AISummaryModalProps {
   thesis: Thesis;
@@ -18,7 +19,7 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
 
   const handleCopy = () => {
     if (!thesis.ai_summary) return;
-    navigator.clipboard.writeText(`${displayTitle(thesis)}\n\nบทสรุปสำหรับผู้บริหารและนักวิจัยโดย AI (AI Executive Summary):\n\n${thesis.ai_summary}`);
+    navigator.clipboard.writeText(`${displayTitle(thesis)}\n\nบทสรุปสำหรับผู้บริหารและนักวิจัยโดย AI (AI Executive Summary):\n\n${formatSummary(thesis.ai_summary).replace(/\*\*/g, '')}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -84,7 +85,7 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
         </div>
 
         {/* ⭐️ ส่วนเนื้อหารายงานสรุปแบบละเอียด (ครอบคลุม 6 มิติ) */}
-        <div id="ai-printable-summary" className="p-6 md:p-10 overflow-y-auto flex-1 leading-relaxed text-slate-700 dark:text-slate-200 text-sm sm:text-base whitespace-pre-line bg-slate-50/40 dark:bg-slate-950/30 font-sans space-y-4">
+        <div id="ai-printable-summary" className="p-6 md:p-10 overflow-y-auto flex-1 leading-relaxed text-slate-700 dark:text-slate-200 text-sm sm:text-base bg-slate-50/40 dark:bg-slate-950/30 font-sans space-y-4">
           
           {/* Header เวลา Print ออกเป็น PDF */}
           <div className="hidden print:block border-b pb-4 mb-6 text-center">
@@ -94,8 +95,8 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
              <p className="text-xs text-slate-500">ผู้แต่ง: {thesis.author} | ปีที่พิมพ์: {thesis.publish_year}</p>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm print:border-none print:p-0">
-            {thesis.ai_summary}
+          <div className="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm print:border-none print:p-0 whitespace-normal">
+            <SummaryBody text={thesis.ai_summary} />
           </div>
         </div>
 
@@ -130,6 +131,38 @@ export function AISummaryModal({ thesis, onClose, onOpenFullDetails }: AISummary
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function Bold({ text }: { text: string }) {
+  return (
+    <>
+      {boldSegments(text).map((seg, i) =>
+        seg.bold ? <strong key={i} className="font-bold text-slate-900 dark:text-white">{seg.text}</strong> : <span key={i}>{seg.text}</span>,
+      )}
+    </>
+  );
+}
+
+/** แสดงบทสรุป AI: หัวข้อ emoji ขึ้นบรรทัดใหม่, ข้อย่อยทีละบรรทัด, **ตัวหนา** เป็นตัวหนาจริง */
+function SummaryBody({ text }: { text: string | null | undefined }) {
+  return (
+    <div className="space-y-1.5">
+      {summaryLines(text).map((line, i) => {
+        switch (line.kind) {
+          case "blank":
+            return <div key={i} className="h-3" aria-hidden="true" />;
+          case "heading":
+            return <h3 key={i} className="font-bold text-slate-900 dark:text-white pt-1">{line.text}</h3>;
+          case "bullet":
+            return <p key={i} className="pl-5 -indent-3"><span aria-hidden="true">- </span><Bold text={line.text} /></p>;
+          case "numbered":
+            return <p key={i} className="pl-5 -indent-4">{line.num}. <Bold text={line.text} /></p>;
+          default:
+            return <p key={i}><Bold text={line.text} /></p>;
+        }
+      })}
     </div>
   );
 }
