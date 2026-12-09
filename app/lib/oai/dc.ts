@@ -1,7 +1,7 @@
 // app/lib/oai/dc.ts
 // แปลงข้อมูลวิทยานิพนธ์เป็น Dublin Core (oai_dc)
 import type { Thesis } from '../../types/thesis';
-import { doiUrl, getPid, persistentUrl } from '../pid';
+import { doiUrl, persistentUrl } from '../pid';
 import { splitKeywords, splitPeople, toGregorianYear } from '../thesis';
 import { el, wrap } from './xml';
 
@@ -40,8 +40,9 @@ export function toOaiDc(thesis: Thesis, siteUrl: string): string {
   const eu = euRepoType(thesis);
   if (eu) parts.push(el('dc:type', eu));
   if (thesis.drive_url) parts.push(el('dc:format', 'application/pdf'));
+  // ใส่เฉพาะ identifier ที่เป็น URL: ThaiLIS/TDC นำ dc:identifier ทุกตัวไปเป็น Object URL
+  // (PID อยู่ในลิงก์ถาวรและใน OAI header อยู่แล้ว)
   parts.push(el('dc:identifier', persistentUrl(siteUrl, thesis)));
-  parts.push(el('dc:identifier', getPid(thesis)));
   const doi = doiUrl(thesis.doi);
   if (doi) parts.push(el('dc:identifier', doi));
   parts.push(el('dc:language', 'tha'));
