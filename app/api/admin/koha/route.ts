@@ -7,7 +7,7 @@ import { assertAdmin } from '../../../lib/admin-auth';
 import { getKohaOpacUrl } from '../../../lib/env';
 import { AppError, handleRouteError } from '../../../lib/errors';
 import {
-  extractBiblionumbers, kohaDetailUrl, kohaKeywordSearchUrl, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords,
+  biblionumberFromDetailUrl, extractBiblionumbers, kohaDetailUrl, kohaKeywordSearchUrl, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords,
 } from '../../../lib/koha';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +18,7 @@ const CACHE_MS = 10 * 60_000;
 const MAX_RECORDS = 8;
 const cache = new Map<string, { at: number; body: unknown }>();
 
-type FetchResult = { ok: true; text: string } | { ok: false; status: number | 'timeout' | 'network'; detail: string };
+type FetchResult = { ok: true; text: string; url: string } | { ok: false; status: number | 'timeout' | 'network'; detail: string };
 
 /** ข้อความสั้นๆ จากหน้า error ของ Koha (ช่วยผู้ดูแลหาสาเหตุ) */
 const snippet = (body: string) =>
@@ -28,7 +28,7 @@ async function tryFetch(url: string): Promise<FetchResult> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': 'NBU-IR/1.0 (call number lookup)' }, cache: 'no-store' });
     const text = await res.text();
-    return res.ok ? { ok: true, text } : { ok: false, status: res.status, detail: snippet(text) };
+    return res.ok ? { ok: true, text, url: res.url || url } : { ok: false, status: res.status, detail: snippet(text) };
   } catch (err) {
     const timeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
     return { ok: false, status: timeout ? 'timeout' : 'network', detail: '' };
@@ -38,12 +38,11 @@ async function tryFetch(url: string): Promise<FetchResult> {
 const describeFailure = (step: string, r: Extract<FetchResult, { ok: false }>) =>
   `${step}: ${r.status === 'timeout' ? 'ตอบช้าเกินไป' : r.status === 'network' ? 'เชื่อมต่อไม่ได้' : `HTTP ${r.status}`}${r.detail ? ` — ${r.detail}` : ''}`;
 
-/** ค้นแบบ RSS ก่อน ถ้าไม่ได้ผลค่อยค้นแบบหน้าเว็บปกติ (ชื่อเรื่อง แล้วทุกช่อง) */
+/** ค้นด้วยชื่อเรื่องก่อน ถ้าไม่พบค่อยค้นทุกช่อง (ยิงหน้า opac-search.pl ไม่เกิน 2 ครั้ง กัน mod_evasive บล็อก) */
 async function searchIds(base: string, q: string): Promise<{ ids: string[]; failures: string[]; anyOk: boolean }> {
   const attempts: [string, string][] = [
-    ['ค้นชื่อเรื่อง (RSS)', kohaSearchUrl(base, q)],
-    ['ค้นชื่อเรื่อง (หน้าเว็บ)', kohaSearchUrl(base, q).replace('&format=rss', '')],
-    ['ค้นทุกช่อง (RSS)', kohaKeywordSearchUrl(base, q)],
+    ['ค้นชื่อเรื่อง', kohaSearchUrl(base, q)],
+    ['ค้นทุกช่อง', kohaKeywordSearchUrl(base, q)],
   ];
   const failures: string[] = [];
   let anyOk = false;
@@ -54,6 +53,8 @@ async function searchIds(base: string, q: string): Promise<{ ids: string[]; fail
       continue;
     }
     anyOk = true;
+    const single = biblionumberFromDetailUrl(r.url);
+    if (single) return { ids: [single], failures, anyOk };
     const ids = extractBiblionumbers(r.text, MAX_RECORDS);
     if (ids.length > 0) return { ids, failures, anyOk };
   }
@@ -69,7 +70,7 @@ export async function GET(req: Request) {
     if (hit && Date.now() - hit.at < CACHE_MS) return NextResponse.json(hit.body);
 
     const base = getKohaOpacUrl();
-    const opacSearch = kohaKeywordSearchUrl(base, q).replace('&format=rss', '');
+    const opacSearch = kohaKeywordSearchUrl(base, q);
     const { ids, failures, anyOk } = await searchIds(base, q);
     if (!anyOk) {
       throw new AppError(502, 'ค้นใน Koha ไม่ได้ — เซิร์ฟเวอร์ห้องสมุดไม่อนุญาตให้เว็บนี้ค้นหา', {

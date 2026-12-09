@@ -146,14 +146,21 @@ export function parseKohaRecords(xml: string, ids: string[] = []): KohaRecord[] 
   return out;
 }
 
-/** URL ค้นหาแบบ RSS ของ OPAC (ค้นด้วยชื่อเรื่อง) */
+// ค้นผ่านหน้าเว็บ OPAC ปกติ (ไม่ใช้ format=rss: Koha ของมหาวิทยาลัยตอบ 403 กับการค้นแบบ RSS)
+
+/** URL ค้นด้วยชื่อเรื่อง */
 export function kohaSearchUrl(base: string, title: string): string {
-  return `${base}/cgi-bin/koha/opac-search.pl?idx=ti&q=${encodeURIComponent(title)}&format=rss&count=20`;
+  return `${base}/cgi-bin/koha/opac-search.pl?idx=ti&q=${encodeURIComponent(title)}`;
+}
+
+/** ค้นแล้วพบรายการเดียว Koha จะพาไปหน้า opac-detail.pl ทันที — อ่าน biblionumber จาก URL ปลายทาง */
+export function biblionumberFromDetailUrl(url: string): string | null {
+  return /opac-detail\.pl\?(?:[^#]*&)?biblionumber=(\d+)/.exec(url)?.[1] ?? null;
 }
 
 /** URL ค้นหาแบบทุกช่อง (ใช้เมื่อค้นด้วยชื่อเรื่องแล้วไม่พบ) */
 export function kohaKeywordSearchUrl(base: string, q: string): string {
-  return `${base}/cgi-bin/koha/opac-search.pl?q=${encodeURIComponent(q)}&format=rss&count=20`;
+  return `${base}/cgi-bin/koha/opac-search.pl?q=${encodeURIComponent(q)}`;
 }
 
 export const kohaRecordsUrl = (base: string, ids: string[]) =>
