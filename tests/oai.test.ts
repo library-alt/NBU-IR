@@ -202,6 +202,8 @@ describe('XML', () => {
     expect(xml).toContain('<dc:type>info:eu-repo/semantics/masterThesis</dc:type>');
     expect(xml).toContain('<dc:identifier>https://ir.example.ac.th/pid/NBU-IR-000007</dc:identifier>');
     expect(xml).toContain('<dc:identifier>https://doi.org/10.1234/abc</dc:identifier>');
+    // ไม่มี identifier ที่ไม่ใช่ URL (TDC ถือว่าทุกตัวเป็นลิงก์)
+    expect(xml).not.toContain('<dc:identifier>NBU-IR-000007</dc:identifier>');
     expect(xml).toContain('<dc:format>application/pdf</dc:format>');
     expect(xml).not.toContain('drive.google.com');
   });
