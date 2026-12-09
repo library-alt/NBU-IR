@@ -34,7 +34,12 @@ export function parseOaiDate(value: string): OaiDate | null {
  * ถ้าเป็นระดับวินาที ให้รวมทั้งวินาทีนั้น (เพราะ timestamp ในฐานข้อมูลละเอียดกว่าวินาที)
  */
 export function untilExclusive(until: OaiDate): string {
-  const ms = new Date(until.iso).getTime() + (until.granularity === 'day' ? 86_400_000 : 1000);
+  // harvester บางระบบ (เช่น ThaiLIS/TDC) แปลงวันที่ที่ผู้ใช้เลือกเป็น "YYYY-MM-DDT00:00:00Z"
+  // ถ้าตีความตรงตัว รายการที่แก้ไขหลังเที่ยงคืนของวันนั้นจะหายไปทั้งวัน → เวลาเที่ยงคืนพอดีให้นับรวมทั้งวัน
+  // (ส่งเกินมาไม่เป็นปัญหา: harvester อัปเดตรายการซ้ำตาม identifier)
+  const atMidnight = until.iso.endsWith('T00:00:00.000Z');
+  const wholeDay = until.granularity === 'day' || atMidnight;
+  const ms = new Date(until.iso).getTime() + (wholeDay ? 86_400_000 : 1000);
   return new Date(ms).toISOString();
 }
 
