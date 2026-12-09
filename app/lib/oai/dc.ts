@@ -4,6 +4,7 @@ import type { Thesis } from '../../types/thesis';
 import { doiUrl, persistentUrl } from '../pid';
 import { splitKeywords, splitPeople, splitSubjectHeadings, toGregorianYear } from '../thesis';
 import { el, wrap } from './xml';
+import { thesisLanguage } from '../title';
 
 export const PUBLISHER = 'มหาวิทยาลัยนอร์ทกรุงเทพ (North Bangkok University)';
 
@@ -29,7 +30,7 @@ export function toOaiDc(thesis: Thesis, siteUrl: string): string {
     if (advisor && advisor.trim()) parts.push(el('dc:contributor', advisor.trim()));
   }
   // หัวเรื่องภาษาไทย (หัวเรื่องควบคุม) ก่อนคำสำคัญ
-  for (const h of splitSubjectHeadings(thesis.subject_headings)) parts.push(el('dc:subject', h, { 'xml:lang': 'th' }));
+  for (const h of splitSubjectHeadings(thesis.subject_headings)) parts.push(el('dc:subject', h, { 'xml:lang': thesisLanguage(thesis) === 'eng' ? 'en' : 'th' }));
   for (const kw of splitKeywords(thesis.keywords)) parts.push(el('dc:subject', kw));
   if (thesis.major) parts.push(el('dc:subject', thesis.major));
   if (thesis.abstract_th) parts.push(el('dc:description', thesis.abstract_th, { 'xml:lang': 'th' }));
@@ -47,7 +48,7 @@ export function toOaiDc(thesis: Thesis, siteUrl: string): string {
   parts.push(el('dc:identifier', persistentUrl(siteUrl, thesis)));
   const doi = doiUrl(thesis.doi);
   if (doi) parts.push(el('dc:identifier', doi));
-  parts.push(el('dc:language', 'tha'));
+  parts.push(el('dc:language', thesisLanguage(thesis)));
   if (thesis.tdc_url) parts.push(el('dc:relation', thesis.tdc_url));
 
   return wrap('oai_dc:dc', parts.join(''), {

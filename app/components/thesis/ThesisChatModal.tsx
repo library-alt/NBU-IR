@@ -6,6 +6,7 @@ import { useDialog } from "../../hooks/useDialog";
 import { X, Send, Bot, User, Loader2, Sparkles, FileText, Quote, CheckCircle2, HelpCircle, ArrowRight } from "lucide-react";
 import { Thesis } from "../../types/thesis";
 import { readNdjson } from "../../lib/chat-stream";
+import { displayTitle } from '../../lib/title';
 
 interface ThesisChatModalProps {
   thesis: Thesis;
@@ -40,7 +41,7 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     { 
       role: 'assistant', 
-      content: `สวัสดีครับ! ผมคือผู้ช่วยวิจัยอัจฉริยะสำหรับงานวิจัยเรื่อง **"${thesis.title_th}"**\nมีอะไรให้ผมช่วยค้นหา หรือสรุปข้อมูลจากเล่มนี้ พิมพ์ถาม หรือเลือกคำถามแนะนำด้านล่างได้เลยครับ!`,
+      content: `สวัสดีครับ! ผมคือผู้ช่วยวิจัยอัจฉริยะสำหรับงานวิจัยเรื่อง **"${displayTitle(thesis)}"**\nมีอะไรให้ผมช่วยค้นหา หรือสรุปข้อมูลจากเล่มนี้ พิมพ์ถาม หรือเลือกคำถามแนะนำด้านล่างได้เลยครับ!`,
       suggestedQuestions: DEFAULT_QUESTIONS
     }
   ]);
@@ -171,8 +172,8 @@ export function ThesisChatModal({ thesis, onClose }: ThesisChatModalProps) {
               <h3 id="thesis-chat-title" className="font-extrabold text-base flex items-center gap-1.5">
                 AI Research Assistant <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
               </h3>
-              <p className="text-xs text-purple-100 line-clamp-1 max-w-[280px] sm:max-w-md" title={thesis.title_th}>
-                {thesis.title_th}
+              <p className="text-xs text-purple-100 line-clamp-1 max-w-[280px] sm:max-w-md" title={displayTitle(thesis)}>
+                {displayTitle(thesis)}
               </p>
             </div>
           </div>

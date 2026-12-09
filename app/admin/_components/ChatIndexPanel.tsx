@@ -8,12 +8,8 @@ import { Loader2, Sparkles, X } from "lucide-react";
 import { useToast } from "../../components/ui/Toaster";
 import { errorMessage, fetchJson } from "../../utils/http";
 import { extractPdfPages } from "../../utils/pdfChunker";
-import {
-  chunkSection, sectionText, structureThesis,
-  type ChunkWithMeta, type Section, type StructuredThesis,
-} from "../../utils/thesisStructure";
-
-type Mode = "full" | "summary" | "skip";
+import { chunkSection, structureThesis, type Section, type StructuredThesis } from "../../utils/thesisStructure";
+import { buildIndexChunks, defaultModes, sectionId, uploadIndexChunks, type IndexMode as Mode } from "../_lib/chatIndex";
 
 interface Props {
   thesisId: string | number;
@@ -23,29 +19,11 @@ interface Props {
   onIndexed: (chunkCount: number) => void;
 }
 
-interface ChapterSummary {
-  sections: { title: string; content: string; page: number | null }[];
-  truncated: boolean;
-}
-
-type IndexChunk = ChunkWithMeta & { isSummary?: boolean };
-
-const BATCH_SIZE = 15;
 /** ขนาดโดยประมาณต่อชิ้นหลังรัน migration 20261205000005 (ข้อความ + halfvec 512) */
 const APPROX_KB_PER_CHUNK = 3.5;
 const SUMMARY_CHUNKS_ESTIMATE = 8;
 
 const MODE_LABEL: Record<Mode, string> = { full: "เก็บเต็ม", summary: "AI สรุป", skip: "ข้าม" };
-
-function defaultMode(section: Section, unstructured: boolean): Mode {
-  if (unstructured) return "full";
-  if (section.key === "front" || section.key === "back") return "skip";
-  // บทที่ 2 (ทบทวนวรรณกรรม) มักยาวที่สุดแต่ใช้ตอบคำถามน้อย → สรุปแทน
-  if (section.key === 2 && section.chars > 6000) return "summary";
-  return "full";
-}
-
-const sectionId = (s: Section) => String(s.key);
 
 export function ChatIndexPanel({ thesisId, hasChat, disabled, onBusyChange, onIndexed }: Props) {
   const toast = useToast();
@@ -66,7 +44,7 @@ export function ChatIndexPanel({ thesisId, hasChat, disabled, onBusyChange, onIn
       const result = structureThesis(pages);
       if (result.sections.length === 0) throw new Error("ไม่พบข้อความในไฟล์ PDF (อาจเป็นไฟล์สแกน)");
       setStructure(result);
-      setModes(Object.fromEntries(result.sections.map((s) => [sectionId(s), defaultMode(s, result.unstructured)])));
+      setModes(defaultModes(result));
     } catch (err) {
       toast.error(`อ่านไฟล์ไม่สำเร็จ: ${errorMessage(err)}`);
     } finally {
@@ -82,46 +60,13 @@ export function ChatIndexPanel({ thesisId, hasChat, disabled, onBusyChange, onIn
     : [];
   const totalChunks = estimates.reduce((a, b) => a + b, 0);
 
-  const buildChunks = async (): Promise<IndexChunk[]> => {
-    const chunks: IndexChunk[] = [];
-    for (const section of structure!.sections) {
-      const mode = modes[sectionId(section)] ?? "skip";
-      if (mode === "full") chunks.push(...chunkSection(section));
-      if (mode === "summary") {
-        setProgress(`AI กำลังสรุป${section.label}...`);
-        const heading = section.pages[0]?.lines.slice(0, 3).join(" ").slice(0, 200);
-        const { sections } = await fetchJson<ChapterSummary>("/api/admin/summarize-chapter", {
-          method: "POST",
-          json: { label: section.label, title: heading, text: sectionText(section) },
-        });
-        for (const s of sections) {
-          chunks.push({
-            pageNumber: s.page ?? section.startPage,
-            chapter: typeof section.key === "number" ? section.key : null,
-            content: `สรุป${section.label}${s.title ? ` — ${s.title}` : ""}: ${s.content}`,
-            isSummary: true,
-          });
-        }
-      }
-    }
-    return chunks;
-  };
-
   const start = async () => {
     if (!structure) return;
     setBusy("กำลังเตรียมข้อมูล...");
     try {
       // สรุป/แบ่งชิ้นให้เสร็จก่อน แล้วค่อยลบข้อมูลเดิม (ถ้า AI ล้มเหลว ข้อมูลเดิมยังอยู่)
-      const chunks = await buildChunks();
-      if (chunks.length === 0) throw new Error("ไม่มีเนื้อหาที่เลือกไว้");
-      await fetchJson(`/api/admin/index-chunks?thesisId=${encodeURIComponent(String(thesisId))}`, { method: "DELETE" });
-      for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
-        setProgress(`กำลังบันทึก ${Math.min(i + BATCH_SIZE, chunks.length)}/${chunks.length} ส่วน`);
-        await fetchJson("/api/admin/index-chunks", {
-          method: "POST",
-          json: { thesisId, chunks: chunks.slice(i, i + BATCH_SIZE), startIndex: i },
-        });
-      }
+      const chunks = await buildIndexChunks(structure, modes, setProgress);
+      await uploadIndexChunks(thesisId, chunks, setProgress);
       onIndexed(chunks.length);
       setStructure(null);
     } catch (err) {

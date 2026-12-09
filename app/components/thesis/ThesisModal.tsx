@@ -7,6 +7,7 @@ import { X, Download, ExternalLink, Bookmark, Tag, Share2, Check, FlaskConical }
 import { Thesis } from "../../types/thesis";
 import type { Dictionary } from "../../constants";
 import { FavoriteButton } from "../member/FavoriteButton";
+import { displayTitle, displayTitleLang, secondaryTitle } from '../../lib/title';
 
 interface ThesisModalProps {
   thesis: Thesis;
@@ -66,10 +67,10 @@ export function ThesisModal({
                 </span>
               )}
             </div>
-            <h2 id="thesis-modal-title" className="text-xl md:text-2xl font-extrabold text-blue-700 dark:text-blue-400 leading-snug">
-              {thesis.title_th}
+            <h2 id="thesis-modal-title" lang={displayTitleLang(thesis)} className="text-xl md:text-2xl font-extrabold text-blue-700 dark:text-blue-400 leading-snug">
+              {displayTitle(thesis)}
             </h2>
-            {thesis.title_en && (
+            {secondaryTitle(thesis) && (
               <h3 lang="en" className="text-sm md:text-base font-semibold text-slate-600 dark:text-slate-400 italic mt-1">
                 {thesis.title_en}
               </h3>

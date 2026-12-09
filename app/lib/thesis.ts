@@ -37,7 +37,7 @@ export const EDITABLE_THESIS_FIELDS = [
 export type EditableThesisField = (typeof EDITABLE_THESIS_FIELDS)[number];
 
 /** ฟิลด์ที่ใช้สร้าง embedding ระดับเล่ม: ถ้าแก้ฟิลด์เหล่านี้ต้องสร้าง embedding ใหม่ */
-export const EMBEDDING_SOURCE_FIELDS = ['title_th', 'major', 'resource_type', 'author', 'keywords', 'abstract_th'] as const;
+export const EMBEDDING_SOURCE_FIELDS = ['title_th', 'title_en', 'major', 'resource_type', 'author', 'keywords', 'abstract_th', 'abstract_en'] as const;
 
 /** ล้างช่องว่าง/อักขระพิเศษที่มักติดมาจาก Excel หรือ PDF */
 export function cleanText(text: unknown): string | null {
@@ -65,7 +65,8 @@ type EmbeddingSource = Partial<Record<(typeof EMBEDDING_SOURCE_FIELDS)[number], 
 
 /** ข้อความที่ใช้สร้าง embedding ระดับเล่ม (ต้องเหมือนกันทั้งตอนนำเข้าและตอนแก้ไข) */
 export function buildThesisEmbeddingText(t: EmbeddingSource): string {
-  return `ชื่อเรื่อง: ${t.title_th ?? ''} \nสาขาวิชา/ประเภท: ${t.major ?? ''} ${t.resource_type ?? ''}\nผู้แต่ง: ${t.author ?? ''} \nคำสืบค้น: ${t.keywords ?? ''} \nบทคัดย่อ: ${t.abstract_th ?? ''}`;
+  // งานภาษาอังกฤษ (ไม่มีชื่อ/บทคัดย่อภาษาไทย) ใช้ภาษาอังกฤษแทน — งานภาษาไทยได้ข้อความเหมือนเดิมทุกตัวอักษร
+  return `ชื่อเรื่อง: ${t.title_th || t.title_en || ''} \nสาขาวิชา/ประเภท: ${t.major ?? ''} ${t.resource_type ?? ''}\nผู้แต่ง: ${t.author ?? ''} \nคำสืบค้น: ${t.keywords ?? ''} \nบทคัดย่อ: ${t.abstract_th || t.abstract_en || ''}`;
 }
 
 const THAI_DIGITS = /[\u0E50-\u0E59]/g;

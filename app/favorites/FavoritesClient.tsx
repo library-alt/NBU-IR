@@ -11,6 +11,7 @@ import { FavoriteButton } from "../components/member/FavoriteButton";
 import { fetchJson, errorMessage } from "../utils/http";
 import { toDriveDirectDownload } from "../utils/drive";
 import type { Thesis } from "../types/thesis";
+import { displayTitle, displayTitleLang, secondaryTitle } from '../lib/title';
 
 interface Item { thesis: Thesis; saved_at: string }
 
@@ -31,7 +32,7 @@ export default function FavoritesClient() {
   const visible = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return (items ?? []).filter(({ thesis }) => isFavorite(thesis.id) && (!q ||
-      `${thesis.title_th} ${thesis.title_en ?? ""} ${thesis.author} ${thesis.keywords ?? ""} ${thesis.pid ?? ""}`.toLowerCase().includes(q)));
+      `${thesis.title_th ?? ""} ${thesis.title_en ?? ""} ${thesis.author} ${thesis.keywords ?? ""} ${thesis.pid ?? ""}`.toLowerCase().includes(q)));
   }, [items, filter, isFavorite]);
 
   const exportCitations = (format: CitationFormat) => {
@@ -101,8 +102,8 @@ export default function FavoritesClient() {
               {visible.map(({ thesis, saved_at }) => (
                 <li key={thesis.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex gap-4">
                   <div className="flex-1 min-w-0 space-y-1.5">
-                    <Link href={`/thesis/${thesis.id}`} className="font-bold text-blue-700 dark:text-blue-400 hover:underline leading-snug block">{thesis.title_th}</Link>
-                    {thesis.title_en && <p lang="en" className="text-sm italic text-slate-500 dark:text-slate-400">{thesis.title_en}</p>}
+                    <Link href={`/thesis/${thesis.id}`} className="font-bold text-blue-700 dark:text-blue-400 hover:underline leading-snug block" lang={displayTitleLang(thesis)}>{displayTitle(thesis)}</Link>
+                    {secondaryTitle(thesis) && <p lang="en" className="text-sm italic text-slate-500 dark:text-slate-400">{thesis.title_en}</p>}
                     <p className="text-sm text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-4 gap-y-1">
                       <span className="inline-flex items-center gap-1"><User className="w-3.5 h-3.5" /> {thesis.author}</span>
                       {thesis.publish_year && <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {thesis.publish_year}</span>}

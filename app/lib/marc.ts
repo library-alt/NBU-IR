@@ -9,6 +9,7 @@
 
 import { escapeXml } from './oai/xml';
 import { doiUrl, getPid, persistentUrl } from './pid';
+import { thesisLanguage } from './title';
 import { splitKeywords, splitPeople, splitSubjectHeadings, toGregorianYear } from './thesis';
 import { parseDegree } from './degree';
 
@@ -123,7 +124,7 @@ const sub = (code: string, value: string | null | undefined): MarcSubfield | nul
 };
 
 /** 008 สำหรับหนังสือ/วิทยานิพนธ์ (40 ตัวอักษร) */
-function field008(now: Date, yearCe: number | null): string {
+function field008(now: Date, yearCe: number | null, lang: 'tha' | 'eng' = 'tha'): string {
   const yymmdd = `${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   const value =
     yymmdd + // 00-05 วันที่สร้างระเบียน
@@ -135,7 +136,7 @@ function field008(now: Date, yearCe: number | null): string {
     ' ' + // 23 รูปแบบ
     'm   ' + // 24-27 ลักษณะเนื้อหา: m = วิทยานิพนธ์
     ' ' + '0' + '0' + '0' + ' ' + '0' + ' ' + // 28-34
-    'tha' + // 35-37 ภาษา
+    lang + // 35-37 ภาษา
     ' ' + 'd'; // 38-39
   return value;
 }
@@ -171,17 +172,21 @@ export function thesisToMarc(t: MarcSource, options: MarcOptions): MarcRecord {
   const major = clean(t.major);
   const pid = getPid(t);
   const doi = doiUrl(t.doi);
+  const lang = thesisLanguage(t);
+  // งานภาษาอังกฤษ: ข้ามคำนำหน้านาม A/An/The ตอนเรียง (245 ตัวบ่งชี้ที่ 2)
+  const mainTitle = titleTh || titleEn;
+  const nonFiling = !titleTh && titleEn ? (/^(the|an|a)\s/i.exec(titleEn)?.[0].length ?? 0) : 0;
 
   const fields: (MarcField | null)[] = [
-    { tag: '008', value: field008(options.now ?? new Date(), yearCe) },
+    { tag: '008', value: field008(options.now ?? new Date(), yearCe, lang) },
     doi ? dataField('024', '7', ' ', [sub('a', clean(t.doi)), sub('2', 'doi')]) : null,
     dataField('035', ' ', ' ', [sub('a', `${MARC_ID_PREFIX}${pid}`)]),
     dataField('040', ' ', ' ', [sub('a', agency), sub('b', 'tha'), sub('c', agency)]),
-    dataField('041', '0', ' ', [sub('a', 'tha'), clean(t.abstract_en) ? sub('b', 'eng') : null]),
+    dataField('041', '0', ' ', [sub('a', lang), lang === 'tha' && clean(t.abstract_en) ? sub('b', 'eng') : null, lang === 'eng' && clean(t.abstract_th) ? sub('b', 'tha') : null]),
     dataField('090', ' ', ' ', splitCallNumber(t.call_number)),
     authors[0] ? dataField('100', '0', ' ', [sub('a', authors[0])]) : null,
-    dataField('245', authors.length > 0 ? '1' : '0', '0', [
-      sub('a', titleTh || titleEn ? `${titleTh || titleEn}${authors.length > 0 ? ' /' : '.'}` : null),
+    dataField('245', authors.length > 0 ? '1' : '0', String(nonFiling), [
+      sub('a', mainTitle ? `${mainTitle}${authors.length > 0 ? ' /' : '.'}` : null),
       authors.length > 0 ? sub('c', `${authors.join(', ')}.`) : null,
     ]),
     titleTh && titleEn ? dataField('246', '3', '1', [sub('a', titleEn)]) : null,

@@ -130,7 +130,7 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
         <div className="p-6 overflow-y-auto flex-1">
           <form id="edit-form" onSubmit={handleSave} className="space-y-6">
             <div className="space-y-4">
-              <div><label className="block text-sm font-bold mb-1">ชื่อเรื่อง (TH)</label><input type="text" value={form.title_th || ""} onChange={(e) => set("title_th", e.target.value)} className={inputClass} required /></div>
+              <div><label htmlFor="edit-title-th" className="block text-sm font-bold mb-1">ชื่อเรื่อง (TH) <span className="font-normal text-slate-500 text-xs">— งานภาษาอังกฤษเว้นว่างได้</span></label><input id="edit-title-th" type="text" value={form.title_th || ""} onChange={(e) => set("title_th", e.target.value)} className={inputClass} required={!form.title_en?.trim()} /></div>
               <div><label htmlFor="edit-title-en" className="block text-sm font-bold mb-1">ชื่อเรื่อง (EN)</label><div className="flex gap-2"><input id="edit-title-en" type="text" value={form.title_en || ""} onChange={(e) => set("title_en", e.target.value)} className={inputClass} /><button type="button" onClick={() => set("title_en", toLibraryTitleCase(form.title_en))} title="ปรับตัวพิมพ์ตามหลักบรรณารักษ์ (คำแรกตัวใหญ่ ชื่อเฉพาะตัวใหญ่ ที่เหลือตัวเล็ก)" aria-label="ปรับตัวพิมพ์ชื่อเรื่องภาษาอังกฤษ" className="shrink-0 px-3 border border-slate-200 rounded-xl bg-white text-sm font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700">Aa</button></div></div>
             </div>
 
@@ -209,9 +209,9 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
             </div>
 
             <div>
-              <label htmlFor="edit-subject-headings" className="block text-sm font-bold mb-1">หัวเรื่องภาษาไทย (Thai Subject Heading)</label>
+              <label htmlFor="edit-subject-headings" className="block text-sm font-bold mb-1">หัวเรื่อง (Subject Heading)</label>
               <textarea id="edit-subject-headings" value={form.subject_headings || ""} onChange={(e) => set("subject_headings", e.target.value)} className={`${inputClass} h-24`} placeholder={"บรรทัดละ 1 หัวเรื่อง เช่น\nมวย -- การบริหาร -- วิจัย\nการจัดการ -- วิจัย"} />
-              <p className="mt-1 text-xs text-slate-500">พิมพ์บรรทัดละ 1 หัวเรื่อง ใช้ “ -- ” คั่นหัวเรื่องย่อย · ส่งออก MARC 650 (TDC: DC.Subject.ThaSH)</p>
+              <p className="mt-1 text-xs text-slate-500">พิมพ์บรรทัดละ 1 หัวเรื่อง ใช้ “ -- ” คั่นหัวเรื่องย่อย · เล่มภาษาอังกฤษใช้หัวเรื่องภาษาอังกฤษตามเล่ม · ส่งออก MARC 650</p>
             </div>
             <div><label className="block text-sm font-bold mb-1">คำสืบค้น (Keywords)</label><input type="text" value={form.keywords || ""} onChange={(e) => set("keywords", e.target.value)} className={inputClass} /></div>
             <div><label className="block text-sm font-bold mb-1">บทคัดย่อ (TH) / สารสังเขป</label><textarea value={form.abstract_th || ""} onChange={(e) => set("abstract_th", e.target.value)} className={`${inputClass} h-24`} /></div>
