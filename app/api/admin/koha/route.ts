@@ -25,6 +25,12 @@ type FetchResult = { ok: true; text: string; url: string } | { ok: false; status
 const snippet = (body: string) =>
   body.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
 
+/** รหัสข้อผิดพลาดเครือข่าย (เช่น ECONNREFUSED, ECONNRESET) ช่วยบอกว่าถูกปฏิเสธที่ไฟร์วอลล์หรือเซิร์ฟเวอร์ */
+function networkDetail(err: unknown): string {
+  const cause = err instanceof Error ? (err.cause as { code?: string; message?: string } | undefined) : undefined;
+  return [cause?.code, cause?.message ?? (err instanceof Error ? err.message : '')].filter(Boolean).join(' ').slice(0, 160);
+}
+
 async function tryFetch(url: string): Promise<FetchResult> {
   try {
     // ไม่ตามลิงก์ redirect: ค้นแล้วพบเล่มเดียว Koha จะส่ง 302 ไปหน้า opac-detail.pl
@@ -44,7 +50,8 @@ async function tryFetch(url: string): Promise<FetchResult> {
     return res.ok ? { ok: true, text, url: res.url || url } : { ok: false, status: res.status, detail: snippet(text) };
   } catch (err) {
     const timeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    return { ok: false, status: timeout ? 'timeout' : 'network', detail: '' };
+    if (!timeout) console.error('[admin/koha] fetch failed', url, err);
+    return { ok: false, status: timeout ? 'timeout' : 'network', detail: timeout ? '' : networkDetail(err) };
   }
 }
 
