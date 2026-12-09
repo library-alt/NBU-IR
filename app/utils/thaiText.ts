@@ -29,15 +29,21 @@ const THAI_WORD_REPAIR: Record<string, string> = {
   'ข้อจากัด': 'ข้อจำกัด', 'สม่าเสมอ': 'สม่ำเสมอ',
   'คาถาม': 'คำถาม', 'คาตอบ': 'คำตอบ', 'คาชี้แจง': 'คำชี้แจง', 'คาแนะนา': 'คำแนะนำ',
   'คานึง': 'คำนึง', 'ตาแหน่ง': 'ตำแหน่ง',
+  'สานักงาน': 'สำนักงาน', 'สานัก': 'สำนัก', 'ทางาน': 'ทำงาน', 'นาเสนอ': 'นำเสนอ', 'กากับ': 'กำกับ',
+  'ประจาปี': 'ประจำปี', 'ประจาวัน': 'ประจำวัน', 'ชานาญ': 'ชำนาญ', 'อานาจ': 'อำนาจ', 'อานวย': 'อำนวย',
+  'กาลังใจ': 'กำลังใจ', 'กาไร': 'กำไร', 'จาหน่าย': 'จำหน่าย', 'สานึก': 'สำนึก', 'ผู้นาชุมชน': 'ผู้นำชุมชน',
 };
 const THAI_WORD_RE = new RegExp(Object.keys(THAI_WORD_REPAIR).sort((a, b) => b.length - a.length).join('|'), 'g');
 
 export function cleanAndRepairThaiText(text: string): string {
   if (!text) return "";
   let cleaned = text.replace(THAI_PUA_RE, (ch) => THAI_PUA[ch] ?? '');
-  // นิคหิต + สระอา → สระอำ (รวมกรณีมีวรรณยุกต์คั่น)
-  cleaned = cleaned.replace(/\u0E4D\u0E32/g, '\u0E33');
-  cleaned = cleaned.replace(/\u0E4D([\u0E48-\u0E4B])\u0E32/g, '$1\u0E33');
+  // นิคหิต + สระอา → สระอำ (รวมกรณีมีวรรณยุกต์คั่น และกรณี pdf.js แทรกช่องว่างคั่น)
+  cleaned = cleaned.replace(/\u0E4D\s*\u0E32/g, '\u0E33');
+  cleaned = cleaned.replace(/\u0E4D\s*([\u0E48-\u0E4B])\s*\u0E32/g, '$1\u0E33');
+  cleaned = cleaned.replace(/([\u0E48-\u0E4B])\s*\u0E4D\s*\u0E32/g, '$1\u0E33');
+  // ช่องว่างแทรกก่อนสระอำ: "จ ำนวน" → "จำนวน"
+  cleaned = cleaned.replace(/([\u0E01-\u0E2E][\u0E48-\u0E4B]?)\s+\u0E33/g, '$1\u0E33');
   // วรรณยุกต์มาก่อนสระบน → สลับให้สระบนมาก่อน (ลำดับมาตรฐาน)
   cleaned = cleaned.replace(/([\u0E48-\u0E4C])([\u0E31\u0E34-\u0E37])/g, '$2$1');
   // ช่องว่างแทรกก่อนสระ/วรรณยุกต์

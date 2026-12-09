@@ -44,7 +44,10 @@ export async function extractPdfText(file: File, maxPages?: number): Promise<str
   for (let i = 1; i <= last; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    text += cleanAndRepairThaiText(itemStrings(content.items).join(' ') + '\n');
+    // ต่อชิ้นข้อความตามตำแหน่งบนหน้า (ไม่ใส่ช่องว่างทุกชิ้น) — กัน "จา นวน" / "สง กด" จากสระที่ pdf.js แยกชิ้น
+    const lines = toLines(positionedItems(content.items));
+    const pageText = lines.length > 0 ? lines.join('\n') : itemStrings(content.items).join(' ');
+    text += cleanAndRepairThaiText(pageText + '\n');
   }
   return text;
 }
