@@ -18,16 +18,46 @@ const CACHE_MS = 10 * 60_000;
 const MAX_RECORDS = 8;
 const cache = new Map<string, { at: number; body: unknown }>();
 
-async function fetchText(url: string): Promise<string> {
-  let res: Response;
+type FetchResult = { ok: true; text: string } | { ok: false; status: number | 'timeout' | 'network'; detail: string };
+
+/** ข้อความสั้นๆ จากหน้า error ของ Koha (ช่วยผู้ดูแลหาสาเหตุ) */
+const snippet = (body: string) =>
+  body.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+
+async function tryFetch(url: string): Promise<FetchResult> {
   try {
-    res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': 'NBU-IR/1.0 (call number lookup)' }, cache: 'no-store' });
+    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': 'NBU-IR/1.0 (call number lookup)' }, cache: 'no-store' });
+    const text = await res.text();
+    return res.ok ? { ok: true, text } : { ok: false, status: res.status, detail: snippet(text) };
   } catch (err) {
     const timeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    throw new AppError(502, timeout ? 'Koha ตอบช้าเกินไป ลองใหม่อีกครั้ง' : 'เชื่อมต่อ Koha ไม่ได้ (เซิร์ฟเวอร์ห้องสมุดอาจปิดหรือไม่เปิดให้เข้าจากภายนอก)');
+    return { ok: false, status: timeout ? 'timeout' : 'network', detail: '' };
   }
-  if (!res.ok) throw new AppError(502, `Koha ตอบกลับผิดพลาด (HTTP ${res.status})`);
-  return res.text();
+}
+
+const describeFailure = (step: string, r: Extract<FetchResult, { ok: false }>) =>
+  `${step}: ${r.status === 'timeout' ? 'ตอบช้าเกินไป' : r.status === 'network' ? 'เชื่อมต่อไม่ได้' : `HTTP ${r.status}`}${r.detail ? ` — ${r.detail}` : ''}`;
+
+/** ค้นแบบ RSS ก่อน ถ้าไม่ได้ผลค่อยค้นแบบหน้าเว็บปกติ (ชื่อเรื่อง แล้วทุกช่อง) */
+async function searchIds(base: string, q: string): Promise<{ ids: string[]; failures: string[]; anyOk: boolean }> {
+  const attempts: [string, string][] = [
+    ['ค้นชื่อเรื่อง (RSS)', kohaSearchUrl(base, q)],
+    ['ค้นชื่อเรื่อง (หน้าเว็บ)', kohaSearchUrl(base, q).replace('&format=rss', '')],
+    ['ค้นทุกช่อง (RSS)', kohaKeywordSearchUrl(base, q)],
+  ];
+  const failures: string[] = [];
+  let anyOk = false;
+  for (const [step, url] of attempts) {
+    const r = await tryFetch(url);
+    if (!r.ok) {
+      failures.push(describeFailure(step, r));
+      continue;
+    }
+    anyOk = true;
+    const ids = extractBiblionumbers(r.text, MAX_RECORDS);
+    if (ids.length > 0) return { ids, failures, anyOk };
+  }
+  return { ids: [], failures, anyOk };
 }
 
 export async function GET(req: Request) {
@@ -39,16 +69,30 @@ export async function GET(req: Request) {
     if (hit && Date.now() - hit.at < CACHE_MS) return NextResponse.json(hit.body);
 
     const base = getKohaOpacUrl();
-    let ids = extractBiblionumbers(await fetchText(kohaSearchUrl(base, q)), MAX_RECORDS);
-    if (ids.length === 0) ids = extractBiblionumbers(await fetchText(kohaKeywordSearchUrl(base, q)), MAX_RECORDS);
+    const opacSearch = kohaKeywordSearchUrl(base, q).replace('&format=rss', '');
+    const { ids, failures, anyOk } = await searchIds(base, q);
+    if (!anyOk) {
+      throw new AppError(502, 'ค้นใน Koha ไม่ได้ — เซิร์ฟเวอร์ห้องสมุดไม่อนุญาตให้เว็บนี้ค้นหา', {
+        steps: failures,
+        hint: 'ให้ผู้ดูแล Koha ตรวจว่ามีไฟร์วอลล์/การตั้งค่าที่บล็อกคำขอจากเซิร์ฟเวอร์ภายนอก (Vercel) หรือไม่',
+        opacSearch,
+      });
+    }
 
     let records: ReturnType<typeof parseKohaRecords> = [];
     if (ids.length > 0) {
-      const xml = await fetchText(kohaRecordsUrl(base, ids));
-      if (!/<(?:marc:)?record\b/.test(xml)) {
-        throw new AppError(502, 'Koha ไม่ส่งรายละเอียดระเบียนกลับมา (ต้องเปิด syspref ILS-DI ใน Koha)');
+      const r = await tryFetch(kohaRecordsUrl(base, ids));
+      if (!r.ok) {
+        throw new AppError(502, `พบ ${ids.length} รายการ แต่ดึงรายละเอียดผ่าน ILS-DI ไม่ได้`, {
+          steps: [describeFailure('ILS-DI GetRecords', r)],
+          hint: r.status === 403 ? 'ผู้ดูแล Koha อาจจำกัด IP ไว้ที่ syspref ILS-DI:AuthorizedIPs' : undefined,
+          opacSearch,
+        });
       }
-      records = parseKohaRecords(xml, ids);
+      if (!/<(?:marc:)?record\b/.test(r.text)) {
+        throw new AppError(502, 'Koha ไม่ส่งรายละเอียดระเบียนกลับมา (ต้องเปิด syspref ILS-DI ใน Koha)', { steps: [snippet(r.text)], opacSearch });
+      }
+      records = parseKohaRecords(r.text, ids);
     }
     const body = {
       query: q,

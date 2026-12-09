@@ -5,9 +5,10 @@
 import { useState } from "react";
 import { BookOpen, ExternalLink, Loader2, Search, X } from "lucide-react";
 import type { KohaRecord } from "../../lib/koha";
-import { errorMessage, fetchJson } from "../../utils/http";
+import { HttpError, errorMessage, fetchJson } from "../../utils/http";
 
 type Result = KohaRecord & { url: string };
+interface LookupError { message: string; steps?: string[]; hint?: string; opacSearch?: string }
 
 interface Props {
   /** ชื่อเรื่องที่ใช้ค้นตั้งต้น (ชื่อไทย ถ้าไม่มีใช้ชื่ออังกฤษ) */
@@ -19,7 +20,7 @@ export function KohaCallNumberLookup({ title, onPick }: Props) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LookupError | null>(null);
   const [results, setResults] = useState<Result[] | null>(null);
 
   const search = async (query: string) => {
@@ -30,7 +31,8 @@ export function KohaCallNumberLookup({ title, onPick }: Props) {
       const res = await fetchJson<{ records: Result[] }>(`/api/admin/koha?q=${encodeURIComponent(query.trim())}`);
       setResults(res.records);
     } catch (err) {
-      setError(errorMessage(err));
+      const body = err instanceof HttpError ? (err.body as Partial<LookupError> | null) : null;
+      setError({ message: errorMessage(err), steps: body?.steps, hint: body?.hint, opacSearch: body?.opacSearch });
       setResults(null);
     } finally {
       setLoading(false);
@@ -68,7 +70,20 @@ export function KohaCallNumberLookup({ title, onPick }: Props) {
             </form>
 
             <div className="px-5 pb-5 overflow-y-auto flex-1 space-y-3" aria-live="polite">
-              {error && <p className="p-3 bg-red-50 border border-red-200 rounded-xl text-sm font-semibold text-red-700">{error}</p>}
+              {error && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800 space-y-1.5">
+                  <p className="font-bold">{error.message}</p>
+                  {error.steps && error.steps.length > 0 && (
+                    <ul className="list-disc pl-5 text-xs text-red-700">{error.steps.map((st) => <li key={st}>{st}</li>)}</ul>
+                  )}
+                  {error.hint && <p className="text-xs">{error.hint}</p>}
+                  {error.opacSearch && (
+                    <a href={error.opacSearch} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline">
+                      ค้นเองใน OPAC (แท็บใหม่) แล้วคัดลอกเลขเรียกมาวาง <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              )}
               {loading && <p className="text-sm text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> กำลังค้นใน Koha...</p>}
               {results && results.length === 0 && !loading && (
                 <p className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-600">ไม่พบใน Koha — ลองตัดชื่อเรื่องให้สั้นลง หรือค้นด้วยคำสำคัญในชื่อเรื่อง</p>
