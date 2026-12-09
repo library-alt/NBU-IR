@@ -5,7 +5,9 @@ import { useState } from "react";
 import { toLibraryTitleCase } from "../../lib/title-case";
 import { TextSelect, ArrowRight, Save, Loader2, CheckCircle2, HardDrive, Link as LinkIcon, Plus, Minus, Bookmark, Users, UserCheck, Sparkles, ExternalLink, AlertTriangle } from "lucide-react";
 import type { DuplicateCandidate, Thesis } from "../../types/thesis";
-import { EDUCATION_LEVELS, MAJOR_OPTIONS, RESEARCH_TYPES, RESOURCE_TYPES } from "../../constants/catalog";
+import { EDUCATION_LEVELS, MAJOR_FILTER_OPTIONS, RESEARCH_TYPES, RESOURCE_TYPES } from "../../constants/catalog";
+import { facultyForMajor, facultyOptions, majorOptions } from "../../lib/programs";
+import { usePrograms } from "../_lib/usePrograms";
 import { useToast } from "../../components/ui/Toaster";
 import { stripPersonTitles } from "../../lib/authority/normalize";
 import { toDriveDirectDownload } from "../../utils/drive";
@@ -104,6 +106,7 @@ export default function TDCExtractPage() {
   const [progress, setProgress] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedResult | null>(null);
 
+  const { programs } = usePrograms();
   const degreeInfo = parseDegree(extractedData.major);
   const curriculum = degreeInfo.degree ? `หลักสูตร${degreeInfo.degree}` : "";
   const hasTitle = Boolean(extractedData.title_th?.trim() || extractedData.title_en?.trim());
@@ -163,6 +166,7 @@ export default function TDCExtractPage() {
         publish_year: data.publish_year || '',
         education_level: data.education_level || '',
         major: data.major || '',
+        faculty: facultyForMajor(data.major, programs) || prev.faculty || '',
         resource_type: data.resource_type || 'วิทยานิพนธ์',
         keywords: data.keywords || '',
         subject_headings: splitSubjectHeadings(headings).join('\n'),
@@ -331,6 +335,7 @@ export default function TDCExtractPage() {
       }
     }
 
+    parsed.faculty = facultyForMajor(parsed.major, programs) || '';
     if (keywordsList.length > 0) parsed.keywords = keywordsList.join(', ');
     if (headingList.length > 0) parsed.subject_headings = headingList.join('\n');
     if (abstracts.length > 0) parsed.abstract_th = abstracts[0];
@@ -571,7 +576,7 @@ export default function TDCExtractPage() {
               </div>
               <div className="relative">
                 <label className="block text-xs font-bold text-slate-400 mb-1">หลักสูตร / สาขาวิชา</label>
-                <ComboInput value={extractedData.major || ''} onChange={v => setExtractedData({...extractedData, major: v})} options={MAJOR_OPTIONS} placeholder="เลือก/พิมพ์" inputClassName={comboClass} listClassName="w-[280px]" />
+                <ComboInput value={extractedData.major || ''} onChange={v => setExtractedData(prev => ({...prev, major: v, faculty: facultyForMajor(v, programs) || prev.faculty}))} options={majorOptions(programs, MAJOR_FILTER_OPTIONS.filter((m) => !m.startsWith("หลักสูตร")))} placeholder="เลือก/พิมพ์" inputClassName={comboClass} listClassName="w-[280px]" />
               </div>
               <div className="relative">
                 <label className="block text-xs font-bold text-slate-400 mb-1">ประเภททรัพยากร</label>
@@ -582,7 +587,7 @@ export default function TDCExtractPage() {
             {/* คณะ / หลักสูตร / ปริญญา / สาขา (เหมือนฟอร์มแก้ไข) */}
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div><label htmlFor="tdc-faculty" className="block text-xs font-bold text-slate-500 mb-1">คณะ (Faculty)</label><input id="tdc-faculty" type="text" value={extractedData.faculty || ''} onChange={e => set('faculty', e.target.value)} className={comboClass} placeholder="เช่น คณะบริหารธุรกิจ" /></div>
+                <div><label htmlFor="tdc-faculty" className="block text-xs font-bold text-slate-500 mb-1">คณะ (Faculty)</label><div className="relative"><ComboInput id="tdc-faculty" value={extractedData.faculty || ''} onChange={v => set('faculty', v)} options={facultyOptions(programs)} inputClassName={comboClass} placeholder="เติมอัตโนมัติจากหลักสูตร" /></div></div>
                 <div><span className="block text-xs font-bold text-slate-500 mb-1">หลักสูตร (Curriculum)</span><p className="p-2.5 border border-slate-200 rounded-lg bg-white text-sm text-slate-700 min-h-[42px]">{curriculum || <span className="text-slate-500">— เลือกในช่อง “หลักสูตร / สาขาวิชา” —</span>}</p></div>
               </div>
               <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-3 text-xs">

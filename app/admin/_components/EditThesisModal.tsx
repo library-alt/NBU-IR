@@ -14,6 +14,8 @@ import { FindingsPanel } from "./FindingsPanel";
 import { ComboInput } from "./ComboInput";
 import { parseDegree } from "../../lib/degree";
 import { toLibraryTitleCase } from "../../lib/title-case";
+import { DEFAULT_PROGRAMS, facultyForMajor, facultyOptions, majorOptions } from "../../lib/programs";
+import { usePrograms } from "../_lib/usePrograms";
 import { PossibleDuplicates } from "./PossibleDuplicates";
 
 interface Props {
@@ -38,7 +40,9 @@ function splitAuthors(author?: string): string[] {
 
 export function EditThesisModal({ item, onClose, onSaved }: Props) {
   const toast = useToast();
-  const [form, setForm] = useState<Thesis>(item);
+  // คณะยังว่าง: เติมจากหลักสูตรให้ (บันทึกเมื่อกดบันทึก)
+  const [form, setForm] = useState<Thesis>(() => ({ ...item, faculty: item.faculty || facultyForMajor(item.major, DEFAULT_PROGRAMS) || item.faculty }));
+  const { programs } = usePrograms();
   const [authors, setAuthors] = useState<string[]>(() => splitAuthors(item.author));
   const [isSaving, setIsSaving] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
@@ -170,20 +174,20 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
               <div className="relative"><label className="block text-sm font-bold mb-1">ปีที่พิมพ์</label><input type="text" value={form.publish_year || ""} onChange={(e) => set("publish_year", e.target.value)} className={inputClass} /></div>
               <div className="relative"><label className="block text-sm font-bold mb-1">ระดับการศึกษา</label><ComboInput value={form.education_level || ""} onChange={(v) => set("education_level", v)} options={EDUCATION_LEVELS} inputClassName={inputClass} /></div>
               <div className="relative"><label className="block text-sm font-bold mb-1">ประเภททรัพยากร</label><ComboInput value={form.resource_type || ""} onChange={(v) => set("resource_type", v)} options={RESOURCE_TYPES} inputClassName={inputClass} /></div>
-              <div className="relative"><label className="block text-sm font-bold mb-1">หลักสูตร / สาขาวิชา</label><ComboInput value={form.major || ""} onChange={(v) => set("major", v)} options={MAJOR_FILTER_OPTIONS} inputClassName={inputClass} listClassName="right-0 w-[300px]" /></div>
+              <div className="relative"><label className="block text-sm font-bold mb-1">หลักสูตร / สาขาวิชา</label><ComboInput value={form.major || ""} onChange={(v) => setForm((f) => ({ ...f, major: v, faculty: facultyForMajor(v, programs) || f.faculty }))} options={majorOptions(programs, MAJOR_FILTER_OPTIONS.filter((m) => !m.startsWith("หลักสูตร")))} inputClassName={inputClass} listClassName="right-0 w-[300px]" /></div>
             </div>
 
             {/* ข้อมูลหลักสูตรสำหรับ ThaiLIS/TDC: คณะกรอกเอง, ปริญญา/สาขาแยกจากช่องหลักสูตรให้อัตโนมัติ */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div><label htmlFor="edit-faculty" className="block text-sm font-bold mb-1">คณะ (Faculty)</label><input id="edit-faculty" type="text" value={form.faculty || ""} onChange={(e) => set("faculty", e.target.value)} className={inputClass} placeholder="เช่น คณะบริหารธุรกิจ" /></div>
+                <div><label htmlFor="edit-faculty" className="block text-sm font-bold mb-1">คณะ (Faculty)</label><div className="relative"><ComboInput id="edit-faculty" value={form.faculty || ""} onChange={(v) => set("faculty", v)} options={facultyOptions(programs)} inputClassName={inputClass} placeholder="เลือกหรือพิมพ์ เช่น คณะบริหารธุรกิจ" /></div></div>
                 <div><span className="block text-sm font-bold mb-1">หลักสูตร (Curriculum)</span><p className="p-3 border border-slate-200 rounded-xl bg-white text-sm text-slate-700 min-h-[46px]">{curriculum || <span className="text-slate-500">— เลือกในช่อง “หลักสูตร / สาขาวิชา” —</span>}</p></div>
               </div>
               <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1 text-sm">
                 <div className="flex gap-2"><dt className="font-bold text-slate-600">ชื่อปริญญา (Degree name):</dt><dd className="text-slate-800">{degreeInfo.degree || "-"}</dd></div>
                 <div className="flex gap-2"><dt className="font-bold text-slate-600">สาขาวิชา (Discipline):</dt><dd className="text-slate-800">{degreeInfo.discipline || "-"}</dd></div>
               </dl>
-              <p className="text-xs text-slate-500">ชื่อปริญญาและสาขาวิชาแยกจากช่อง “หลักสูตร / สาขาวิชา” อัตโนมัติ (ส่งออก MARC 502 $b / $g)</p>
+              <p className="text-xs text-slate-500">ชื่อปริญญาและสาขาวิชาแยกจากช่อง “หลักสูตร / สาขาวิชา” อัตโนมัติ (ส่งออก MARC 502 $b / $g) · คณะเติมให้ตามเมนู “หลักสูตรและคณะ” แก้เองได้</p>
             </div>
 
             <div className="p-5 bg-blue-50/60 border border-blue-200 rounded-2xl space-y-4">

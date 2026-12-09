@@ -10,6 +10,8 @@ import { extractFindingsQuietly } from '../../../lib/findings-server';
 import { AppError, handleRouteError, readJson } from '../../../lib/errors';
 import { embedText } from '../../../lib/openai';
 import { getAdminSupabase } from '../../../lib/supabase';
+import { DEFAULT_PROGRAMS, facultyForMajor } from '../../../lib/programs';
+import { loadPrograms } from '../../../lib/programs-server';
 import { buildThesisEmbeddingText, cleanText, normalizePublishYear, splitSubjectHeadings } from '../../../lib/thesis';
 
 type Row = Record<string, unknown>;
@@ -113,7 +115,8 @@ export async function POST(req: Request) {
         doi: pick(row, 'DOI', 'doi'),
     };
     // คอลัมน์จาก migration 20261209000010/11 — ใส่เฉพาะเมื่อมีค่า (ถ้ายังไม่ได้รัน migration ก็ยังนำเข้าได้)
-    const faculty = pick(row, 'คณะ', 'faculty');
+    // ไม่ได้กรอกคณะ: หาจากหลักสูตร (ตารางหลักสูตรและคณะ)
+    const faculty = pick(row, 'คณะ', 'faculty') || facultyForMajor(major, (await loadPrograms().catch(() => ({ programs: DEFAULT_PROGRAMS }))).programs);
     const subjectHeadings = splitSubjectHeadings(pick(row, 'หัวเรื่อง', 'subject_headings')).join('\n');
     if (faculty) record.faculty = faculty;
     if (subjectHeadings) record.subject_headings = subjectHeadings;

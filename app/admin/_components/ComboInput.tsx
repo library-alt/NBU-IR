@@ -11,13 +11,15 @@ interface Props {
   placeholder?: string;
   inputClassName?: string;
   listClassName?: string;
+  id?: string;
 }
 
-export function ComboInput({ value, onChange, options, placeholder = "เลือกหรือพิมพ์", inputClassName = "", listClassName = "w-full" }: Props) {
+export function ComboInput({ id, value, onChange, options, placeholder = "เลือกหรือพิมพ์", inputClassName = "", listClassName = "w-full" }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <input
+        id={id}
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
