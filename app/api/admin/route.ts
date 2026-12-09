@@ -10,7 +10,7 @@ import { extractFindingsIfNeeded } from '../../lib/findings-server';
 import { embedText } from '../../lib/openai';
 import { toIlikePattern } from '../../lib/search-query';
 import { getAdminSupabase } from '../../lib/supabase';
-import { EMBEDDING_SOURCE_FIELDS, FACULTY_COLUMNS, PUBLIC_THESIS_COLUMNS, buildThesisEmbeddingText, normalizePublishYear } from '../../lib/thesis';
+import { EMBEDDING_SOURCE_FIELDS, FACULTY_COLUMNS, PUBLIC_THESIS_COLUMNS, splitSubjectHeadings, buildThesisEmbeddingText, normalizePublishYear } from '../../lib/thesis';
 import { idSchema, statsRangeSchema, thesisUpdateSchema } from '../../lib/validation';
 
 const PAGE_SIZE = 20;
@@ -146,6 +146,7 @@ export async function PUT(req: Request) {
     }
     if ('publish_year' in update) update.publish_year = normalizePublishYear(update.publish_year);
     if ('doi' in update) update.doi = (update.doi as string | null)?.trim() || null;
+    if ('subject_headings' in update) update.subject_headings = splitSubjectHeadings(update.subject_headings as string | null).join('\n') || null;
     if ('faculty' in update) update.faculty = (update.faculty as string | null)?.replace(/\s+/g, ' ').trim() || null;
 
     const supabase = getAdminSupabase();
@@ -173,8 +174,8 @@ export async function PUT(req: Request) {
     const { error } = await supabase.from('theses').update(update).eq('id', id);
     if (error) {
       if (error.code === '23505') throw new AppError(409, 'ข้อมูลซ้ำกับรายการอื่น (เช่น DOI หรือชื่อเรื่อง)');
-      if ((error.code === '42703' || error.code === 'PGRST204') && 'faculty' in update) {
-        throw new AppError(400, 'ยังไม่มีช่อง "คณะ" ในฐานข้อมูล — กรุณารัน migration 20261209000010_thesis_faculty.sql ใน Supabase');
+      if ((error.code === '42703' || error.code === 'PGRST204') && ('faculty' in update || 'subject_headings' in update)) {
+        throw new AppError(400, 'ยังไม่มีช่อง "คณะ" หรือ "หัวเรื่อง" ในฐานข้อมูล — กรุณารัน migration 20261209000010_thesis_faculty.sql และ 20261209000011_thesis_subject_headings.sql ใน Supabase');
       }
       throw error;
     }

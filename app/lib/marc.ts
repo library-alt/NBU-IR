@@ -9,7 +9,7 @@
 
 import { escapeXml } from './oai/xml';
 import { doiUrl, getPid, persistentUrl } from './pid';
-import { splitKeywords, splitPeople, toGregorianYear } from './thesis';
+import { splitKeywords, splitPeople, splitSubjectHeadings, toGregorianYear } from './thesis';
 import { parseDegree } from './degree';
 
 export { parseDegree };
@@ -38,6 +38,7 @@ export interface MarcSource {
   advisor_2?: string | null;
   advisor_3?: string | null;
   keywords?: string | null;
+  subject_headings?: string | null;
   call_number?: string | null;
 }
 
@@ -194,6 +195,8 @@ export function thesisToMarc(t: MarcSource, options: MarcOptions): MarcRecord {
     thesisNote(t, yearBe),
     dataField('520', '3', ' ', [sub('a', truncateBytes(clean(t.abstract_th), MAX_FIELD_BYTES))]),
     dataField('520', '3', ' ', [sub('a', truncateBytes(clean(t.abstract_en), MAX_FIELD_BYTES))]),
+    // หัวเรื่อง: 650 _7 $a แบบเดียวกับ ThaiLIS/TDC (แมปเป็น DC.Subject.ThaSH)
+    ...splitSubjectHeadings(t.subject_headings).map((h) => dataField('650', ' ', '7', [sub('a', h)])),
     ...splitKeywords(t.keywords).map((kw) => dataField('653', ' ', ' ', [sub('a', kw)])),
     ...authors.slice(1).map((name) => dataField('700', '0', ' ', [sub('a', name)])),
     ...[t.advisor_1, t.advisor_2, t.advisor_3].map((name) => dataField('700', '0', ' ', [sub('a', name), sub('e', 'อาจารย์ที่ปรึกษา')])),

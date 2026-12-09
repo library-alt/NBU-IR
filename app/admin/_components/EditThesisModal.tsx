@@ -207,6 +207,11 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
               <div><label className="block text-sm font-bold mb-1">ลิงก์ TDC</label><input type="url" value={form.tdc_url || ""} onChange={(e) => set("tdc_url", e.target.value)} className={inputClass} /></div>
             </div>
 
+            <div>
+              <label htmlFor="edit-subject-headings" className="block text-sm font-bold mb-1">หัวเรื่องภาษาไทย (Thai Subject Heading)</label>
+              <textarea id="edit-subject-headings" value={form.subject_headings || ""} onChange={(e) => set("subject_headings", e.target.value)} className={`${inputClass} h-24`} placeholder={"บรรทัดละ 1 หัวเรื่อง เช่น\nมวย -- การบริหาร -- วิจัย\nการจัดการ -- วิจัย"} />
+              <p className="mt-1 text-xs text-slate-500">พิมพ์บรรทัดละ 1 หัวเรื่อง ใช้ “ -- ” คั่นหัวเรื่องย่อย · ส่งออก MARC 650 (TDC: DC.Subject.ThaSH)</p>
+            </div>
             <div><label className="block text-sm font-bold mb-1">คำสืบค้น (Keywords)</label><input type="text" value={form.keywords || ""} onChange={(e) => set("keywords", e.target.value)} className={inputClass} /></div>
             <div><label className="block text-sm font-bold mb-1">บทคัดย่อ (TH) / สารสังเขป</label><textarea value={form.abstract_th || ""} onChange={(e) => set("abstract_th", e.target.value)} className={`${inputClass} h-24`} /></div>
             <div><label className="block text-sm font-bold mb-1">บทคัดย่อ (EN)</label><textarea value={form.abstract_en || ""} onChange={(e) => set("abstract_en", e.target.value)} className={`${inputClass} h-24`} /></div>
