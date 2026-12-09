@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanMarcValue, extractBiblionumbers, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords } from '../app/lib/koha';
+import { biblionumberFromDetailUrl, cleanMarcValue, extractBiblionumbers, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords } from '../app/lib/koha';
 
 const marc = `<record xmlns="http://www.loc.gov/MARC21/slim">
   <leader>00000nam a22000007a 4500</leader>
@@ -53,7 +53,9 @@ describe('Koha OPAC / ILS-DI', () => {
     expect(cleanMarcValue('ชื่อเรื่อง /')).toBe('ชื่อเรื่อง');
     expect(cleanMarcValue('กรุงเทพฯ :')).toBe('กรุงเทพฯ');
     expect(cleanMarcValue(' 2568. ')).toBe('2568');
-    expect(kohaSearchUrl('https://lib', 'การ จัดการ')).toBe('https://lib/cgi-bin/koha/opac-search.pl?idx=ti&q=%E0%B8%81%E0%B8%B2%E0%B8%A3%20%E0%B8%88%E0%B8%B1%E0%B8%94%E0%B8%81%E0%B8%B2%E0%B8%A3&format=rss&count=20');
+    expect(kohaSearchUrl('https://lib', 'การ จัดการ')).toBe('https://lib/cgi-bin/koha/opac-search.pl?idx=ti&q=%E0%B8%81%E0%B8%B2%E0%B8%A3%20%E0%B8%88%E0%B8%B1%E0%B8%94%E0%B8%81%E0%B8%B2%E0%B8%A3');
+    expect(biblionumberFromDetailUrl('https://lib/cgi-bin/koha/opac-detail.pl?biblionumber=4521')).toBe('4521');
+    expect(biblionumberFromDetailUrl('https://lib/cgi-bin/koha/opac-search.pl?q=x')).toBeNull();
     expect(kohaRecordsUrl('https://lib', ['1', '2'])).toBe('https://lib/cgi-bin/koha/ilsdi.pl?service=GetRecords&id=1+2');
   });
 });
