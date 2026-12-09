@@ -165,6 +165,10 @@ export function kohaKeywordSearchUrl(base: string, q: string): string {
   return `${base}/cgi-bin/koha/opac-search.pl?q=${encodeURIComponent(q)}`;
 }
 
+/** แนบรหัสยกเว้น fail2ban (ถ้าตั้งไว้) ท้าย URL ค้นหา */
+export const withKohaAccessKey = (url: string, key: string | null) =>
+  key ? `${url}${url.includes('?') ? '&' : '?'}nbuir_key=${encodeURIComponent(key)}` : url;
+
 export const kohaRecordsUrl = (base: string, ids: string[]) =>
   `${base}/cgi-bin/koha/ilsdi.pl?service=GetRecords&id=${ids.map(encodeURIComponent).join('+')}`;
 

@@ -4,10 +4,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { assertAdmin } from '../../../lib/admin-auth';
-import { getKohaOpacUrl } from '../../../lib/env';
+import { getKohaAccessKey, getKohaOpacUrl } from '../../../lib/env';
 import { AppError, handleRouteError } from '../../../lib/errors';
 import {
-  type KohaSearchBy, biblionumberFromDetailUrl, extractBiblionumbers, kohaDetailUrl, kohaKeywordSearchUrl, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords,
+  type KohaSearchBy, biblionumberFromDetailUrl, extractBiblionumbers, kohaDetailUrl, kohaKeywordSearchUrl, kohaRecordsUrl, kohaSearchUrl, parseKohaRecords, withKohaAccessKey,
 } from '../../../lib/koha';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +24,12 @@ type FetchResult = { ok: true; text: string; url: string } | { ok: false; status
 /** ข้อความสั้นๆ จากหน้า error ของ Koha (ช่วยผู้ดูแลหาสาเหตุ) */
 const snippet = (body: string) =>
   body.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+
+/** รหัสข้อผิดพลาดเครือข่าย (เช่น ECONNREFUSED, ECONNRESET) ช่วยบอกว่าถูกปฏิเสธที่ไฟร์วอลล์หรือเซิร์ฟเวอร์ */
+function networkDetail(err: unknown): string {
+  const cause = err instanceof Error ? (err.cause as { code?: string; message?: string } | undefined) : undefined;
+  return [cause?.code, cause?.message ?? (err instanceof Error ? err.message : '')].filter(Boolean).join(' ').slice(0, 160);
+}
 
 async function tryFetch(url: string): Promise<FetchResult> {
   try {
@@ -44,7 +50,8 @@ async function tryFetch(url: string): Promise<FetchResult> {
     return res.ok ? { ok: true, text, url: res.url || url } : { ok: false, status: res.status, detail: snippet(text) };
   } catch (err) {
     const timeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    return { ok: false, status: timeout ? 'timeout' : 'network', detail: '' };
+    if (!timeout) console.error('[admin/koha] fetch failed', url, err);
+    return { ok: false, status: timeout ? 'timeout' : 'network', detail: timeout ? '' : networkDetail(err) };
   }
 }
 
@@ -58,9 +65,10 @@ async function searchIds(base: string, q: string, by: KohaSearchBy): Promise<{ i
     ['ค้นทุกช่อง', kohaKeywordSearchUrl(base, q)],
   ];
   const failures: string[] = [];
+  const key = getKohaAccessKey();
   let anyOk = false;
   for (const [step, url] of attempts) {
-    const r = await tryFetch(url);
+    const r = await tryFetch(withKohaAccessKey(url, key));
     if (!r.ok) {
       failures.push(describeFailure(step, r));
       continue;
@@ -90,7 +98,9 @@ export async function GET(req: Request) {
     if (!anyOk) {
       throw new AppError(502, 'ค้นใน Koha ไม่ได้ — เซิร์ฟเวอร์ห้องสมุดไม่อนุญาตให้เว็บนี้ค้นหา', {
         steps: failures,
-        hint: 'ให้ผู้ดูแล Koha ตรวจว่ามีไฟร์วอลล์/การตั้งค่าที่บล็อกคำขอจากเซิร์ฟเวอร์ภายนอก (Vercel) หรือไม่',
+        hint: failures.some((f) => f.includes('เชื่อมต่อไม่ได้'))
+          ? 'เชื่อมต่อเครื่อง Koha ไม่ได้ — IP ของเซิร์ฟเวอร์เว็บอาจถูก fail2ban แบน ให้ผู้ดูแล Koha ปลดแบน และตั้ง KOHA_ACCESS_KEY + ignoreregex (ดู README)'
+          : 'ให้ผู้ดูแล Koha ตรวจว่ามีไฟร์วอลล์/การตั้งค่าที่บล็อกคำขอจากเซิร์ฟเวอร์ภายนอก (Vercel) หรือไม่',
         opacSearch,
       });
     }
