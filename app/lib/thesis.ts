@@ -72,7 +72,8 @@ export function buildThesisEmbeddingText(t: EmbeddingSource): string {
 const THAI_DIGITS = /[\u0E50-\u0E59]/g;
 
 /**
- * ทำให้ปีที่พิมพ์เป็น พ.ศ. 4 หลัก: แปลงเลขไทย, ตัด "พ.ศ."/"ค.ศ." และแปลงปี ค.ศ. (1900-2399) เป็น พ.ศ.
+ * ทำให้ปีที่พิมพ์เป็นเลข 4 หลักตามที่พิมพ์ในเล่ม: แปลงเลขไทย และตัด "พ.ศ."/"ค.ศ." ออก
+ * ไม่แปลงปี ค.ศ. เป็น พ.ศ. (เล่มภาษาอังกฤษพิมพ์ปี ค.ศ. ให้เก็บตามนั้น)
  * ถ้าไม่พบปี 4 หลัก คืนค่าเดิม (ล้างช่องว่างแล้ว)
  */
 export function normalizePublishYear(value: unknown): string | null {
@@ -81,8 +82,14 @@ export function normalizePublishYear(value: unknown): string | null {
   const arabic = text.replace(THAI_DIGITS, (d) => String(d.charCodeAt(0) - 0x0e50));
   const match = arabic.match(/(?:^|\D)(\d{4})(?:\D|$)/);
   if (!match) return text;
-  const year = Number(match[1]);
-  return String(year >= 1900 && year < 2400 ? year + 543 : year);
+  return match[1];
+}
+
+/** ปีสำหรับเทียบ/เรียง: ปี ค.ศ. (ต่ำกว่า 2400) คิดเป็น พ.ศ. เพื่อให้ 2025 กับ 2568 อยู่ช่วงเดียวกัน */
+export function comparableYear(value: string | number | null | undefined): number | null {
+  const y = typeof value === 'number' ? value : Number((String(value ?? '').match(/\d{4}/) || [''])[0]);
+  if (!y || isNaN(y)) return null;
+  return y < 2400 ? y + 543 : y;
 }
 
 /** แปลงปี พ.ศ. → ค.ศ. (คืน null ถ้าไม่พบปี 4 หลัก) */

@@ -9,10 +9,10 @@ import type { Thesis } from '../app/types/thesis';
 
 describe('publish year normalisation', () => {
   it('converts CE years to BE and cleans formats', () => {
-    expect(normalizePublishYear('2020')).toBe('2563');
+    expect(normalizePublishYear('2020')).toBe('2020');
     expect(normalizePublishYear(' 2565 ')).toBe('2565');
     expect(normalizePublishYear('พ.ศ. 2567')).toBe('2567');
-    expect(normalizePublishYear('ค.ศ. 1999')).toBe('2542');
+    expect(normalizePublishYear('ค.ศ. 1999')).toBe('1999');
     expect(normalizePublishYear('๒๕๖๖')).toBe('2566');
     expect(normalizePublishYear('ไม่ระบุ')).toBe('ไม่ระบุ');
     expect(normalizePublishYear('')).toBeNull();
