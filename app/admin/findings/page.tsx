@@ -30,6 +30,7 @@ interface BatchItem {
 interface Recent {
   id: string | number;
   title_th: string | null;
+  title_en?: string | null;
   findings: ThesisFindings;
   findings_updated_at: string | null;
 }
@@ -166,7 +167,7 @@ export default function FindingsPage() {
             {recent.map((r) => (
               <details key={r.id} className="bg-white rounded-2xl border border-slate-200 p-4 group">
                 <summary className="cursor-pointer flex items-center gap-2 font-bold text-slate-800">
-                  <span className="flex-1">#{r.id} {r.title_th}</span>
+                  <span className="flex-1">#{r.id} {r.title_th || r.title_en || "(ไม่มีชื่อเรื่อง)"}</span>
                   <a href={`/thesis/${r.id}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-blue-600 hover:text-blue-800"><ExternalLink className="w-4 h-4" /></a>
                 </summary>
                 <div className="mt-3 pt-3 border-t border-slate-100"><FindingsView findings={r.findings} /></div>
