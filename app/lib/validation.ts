@@ -63,6 +63,11 @@ export const statsRequestSchema = z.object({
   endDate: z.string().max(40).optional(),
 });
 
+/** ถามจากงานวิจัยหลายเรื่อง (/api/ask) */
+export const askRequestSchema = z.object({
+  question: z.string().trim().min(5, 'กรุณาพิมพ์คำถามอย่างน้อย 5 ตัวอักษร').max(300, 'คำถามยาวเกินไป (ไม่เกิน 300 ตัวอักษร)'),
+});
+
 export const chatRequestSchema = z.object({
   thesisId: idSchema,
   question: z.string().trim().min(1, 'กรุณาพิมพ์คำถาม').max(2000),
