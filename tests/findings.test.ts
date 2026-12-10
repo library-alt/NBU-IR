@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
+import { downgradeLevelOnly,
   FINDINGS_VERSION, buildFindingsPrompt, findingsToContext, hasFindingsSource, normalizeFindings,
 } from '../app/lib/findings';
 
@@ -158,5 +158,19 @@ describe('findings extraction (server)', () => {
     ];
     for (const id of [1, 2, 3, 4]) await server.extractFindingsIfNeeded(id);
     expect(updates.map((u) => u.id)).toEqual([2, 3]);
+  });
+});
+
+describe('downgradeLevelOnly', () => {
+  it('turns opinion-level means into descriptive', () => {
+    expect(downgradeLevelOnly('positive', 'ค่าเฉลี่ย 4.80 แสดงถึงผลกระทบที่มีความสำคัญ', 'x̄ = 4.80, S.D. = 0.40')).toBe('descriptive');
+    expect(downgradeLevelOnly('positive', 'ความพึงพอใจอยู่ในระดับมาก', null)).toBe('descriptive');
+  });
+
+  it('keeps tested relationships', () => {
+    expect(downgradeLevelOnly('positive', 'ภาวะผู้นำสัมพันธ์กับประสิทธิผล', 'r = .72, p < .01')).toBe('positive');
+    expect(downgradeLevelOnly('negative', 'ความเครียดส่งผลทางลบต่อผลการเรียน', 'β = -.31')).toBe('negative');
+    expect(downgradeLevelOnly('positive', 'AI ช่วยเพิ่มประสิทธิภาพการแข่งขัน', null)).toBe('positive');
+    expect(downgradeLevelOnly('descriptive', 'x', 'x̄ = 4.1')).toBe('descriptive');
   });
 });

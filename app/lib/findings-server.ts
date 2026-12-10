@@ -157,9 +157,9 @@ export async function extractPendingBatch(limit: number, skipIds: (string | numb
       try {
         const findings = await extractFindings(row);
         await saveFindings(row.id, findings);
-        results[i] = { id: row.id, title: row.title_th ?? null, ok: true, insufficient: findings.insufficient, findingsCount: findings.key_findings.length };
+        results[i] = { id: row.id, title: row.title_th || row.title_en || null, ok: true, insufficient: findings.insufficient, findingsCount: findings.key_findings.length };
       } catch (err) {
-        results[i] = { id: row.id, title: row.title_th ?? null, ok: false, error: err instanceof AppError ? err.message : 'สกัดไม่สำเร็จ' };
+        results[i] = { id: row.id, title: row.title_th || row.title_en || null, ok: false, error: err instanceof AppError ? err.message : 'สกัดไม่สำเร็จ' };
         if (err instanceof AppError && err.status === 503) throw err;
         console.warn(`[findings] รายการ ${row.id}:`, err instanceof Error ? err.message : err);
       }
@@ -190,10 +190,10 @@ export async function getThesisFindings(id: string | number) {
 export async function recentFindings(limit: number) {
   const { data, error } = await getAdminSupabase()
     .from('theses')
-    .select('id, title_th, findings, findings_updated_at')
+    .select('id, title_th, title_en, findings, findings_updated_at')
     .not('findings', 'is', null)
     .order('findings_updated_at', { ascending: false, nullsFirst: false })
     .limit(limit);
   if (error) migrationHint(error);
-  return (data || []) as { id: string | number; title_th: string | null; findings: ThesisFindings; findings_updated_at: string | null }[];
+  return (data || []) as { id: string | number; title_th: string | null; title_en: string | null; findings: ThesisFindings; findings_updated_at: string | null }[];
 }

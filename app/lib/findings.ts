@@ -6,7 +6,8 @@
 // เปลี่ยนรูปแบบข้อมูล/คำสั่งเมื่อไร ให้เพิ่ม FINDINGS_VERSION → หน้าแอดมินจะนับเล่มเดิมเป็น "ต้องสกัดใหม่"
 
 // v2: เพิ่ม evidence_type และเข้มงวดเรื่อง direction/statistic (ตัดสินจากสิ่งที่งานนั้นศึกษาเองเท่านั้น)
-export const FINDINGS_VERSION = 2;
+// v3: ค่าเฉลี่ยระดับความคิดเห็น/การรับรู้ (ไม่มีสถิติทดสอบ) เป็น descriptive เสมอ
+export const FINDINGS_VERSION = 3;
 
 /** ประเภทหลักฐาน: ใช้ถ่วงน้ำหนักตอนสรุปจากหลายงาน (งานทดลอง/สำรวจ ≠ บทความแนวคิด) */
 export const EVIDENCE_TYPES = ['experimental', 'quantitative', 'qualitative', 'mixed_methods', 'development', 'review', 'other'] as const;
@@ -122,6 +123,8 @@ export const FINDINGS_SYSTEM_PROMPT = `คุณเป็นผู้เชี�
      (ข้อจำกัด ความท้าทาย หรืออุปสรรค "ไม่ใช่" mixed)
    - descriptive = ระดับหรือสภาพ ("อยู่ในระดับมาก"), รายการปัจจัย/องค์ประกอบ/แนวทาง, ข้อจำกัด/ความท้าทาย,
      ข้อเสนอเชิงแนวคิด และทุกข้อของงานประเภท review
+   - ผลจากแบบสอบถามที่รายงานแค่ค่าเฉลี่ย/ร้อยละของระดับความคิดเห็นหรือการรับรู้ (เช่น "ผู้ตอบเห็นว่า AI มีบทบาทสำคัญ, x̄ = 4.80")
+     เป็น descriptive แม้ข้อความจะใช้คำว่า "มีบทบาท" "ส่งผล" "ช่วยเพิ่ม" เพราะงานไม่ได้ทดสอบความสัมพันธ์จริง
    - ถ้าไม่แน่ใจ ให้ใช้ descriptive
 7. "statistic" ใส่เฉพาะตัวเลขที่งานนี้วัดหรือวิเคราะห์เอง เช่น "r = .72, p < .01", "R² = .54", "x̄ = 4.21", "E1/E2 = 82.5/80.3"
    ห้ามใส่ตัวเลขที่อ้างจากงานหรือรายงานอื่น ไม่มีให้เป็น null
@@ -199,6 +202,23 @@ function direction(v: unknown): FindingDirection {
   return (FINDING_DIRECTIONS as readonly string[]).includes(s) ? (s as FindingDirection) : 'descriptive';
 }
 
+/** สถิติที่ทดสอบความสัมพันธ์/ความแตกต่างจริง (r, β, t, F, p, R², χ², Z, U, E1/E2 ฯลฯ) */
+const TEST_STAT = /(?:^|[^a-zA-Zก-๙])(?:r|rs|β|beta|b|t|f|p|z|u|h|χ²|chi|r²|r2|sig|e1|e2|ρ|η²)\s*(?:[=<>≤≥(/]|\.\d)|นัยสำคัญ|สหสัมพันธ์|ถดถอย|ก่อน.?หลัง/i;
+/** มีแค่ค่าเฉลี่ย/ส่วนเบี่ยงเบน/ร้อยละ (เช่น "x̄ = 4.80, S.D. = 0.40") */
+const LEVEL_STAT = /x̄|mean|ค่าเฉลี่ย|s\.?d\.?|ร้อยละ|%|ระดับ/i;
+
+/**
+ * ข้อค้นพบที่มีแค่ค่าเฉลี่ยระดับความคิดเห็น (ไม่มีสถิติทดสอบ) ห้ามนับเป็นความสัมพันธ์บวก/ลบ
+ * กันการตอบคำถามข้ามเล่มว่า "X ส่งผลต่อ Y" จากงานที่แค่ถามความเห็น
+ */
+export function downgradeLevelOnly(dir: FindingDirection, statement: string, statistic: string | null): FindingDirection {
+  if (dir !== 'positive' && dir !== 'negative') return dir;
+  const stat = statistic ?? '';
+  if (TEST_STAT.test(stat) || TEST_STAT.test(statement)) return dir;
+  const levelText = /อยู่ในระดับ|ค่าเฉลี่ย|x̄/.test(statement);
+  return (stat && LEVEL_STAT.test(stat)) || levelText ? 'descriptive' : dir;
+}
+
 export function normalizeFindings(raw: Record<string, unknown>, sources: ThesisFindings['sources']): ThesisFindings {
   const evidence = evidenceType(raw.evidence_type);
   // งานแนวคิด/ทบทวนวรรณกรรมไม่ได้ทดสอบเอง: ทุกข้อเป็นเชิงพรรณนา และตัวเลขที่ปรากฏเป็นของงานอื่น
@@ -208,10 +228,11 @@ export function normalizeFindings(raw: Record<string, unknown>, sources: ThesisF
     const obj = (typeof item === 'string' ? { statement: item } : item) as Record<string, unknown> | null;
     const statement = text(obj?.statement, 500);
     if (!statement) continue;
+    const statistic = isReview ? null : text(obj?.statistic, 120);
     keyFindings.push({
       statement,
-      direction: isReview ? 'descriptive' : direction(obj?.direction),
-      statistic: isReview ? null : text(obj?.statistic, 120),
+      direction: isReview ? 'descriptive' : downgradeLevelOnly(direction(obj?.direction), statement, statistic),
+      statistic,
       variables: list(obj?.variables, 6),
     });
     if (keyFindings.length >= MAX_ITEMS) break;
