@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROGRAMS, facultyForMajor, facultyOptions, majorOptions, programLabel } from '../app/lib/programs';
+import { DEFAULT_PROGRAMS, canonicalMajor, facultyForMajor, facultyOptions, majorOptions, programLabel } from '../app/lib/programs';
 
 const f = (major: string) => facultyForMajor(major, DEFAULT_PROGRAMS);
 
@@ -34,5 +34,18 @@ describe('หลักสูตร → คณะ', () => {
     expect(programLabel({ degree: 'บริหารธุรกิจมหาบัณฑิต', discipline: 'การจัดการ' })).toBe('หลักสูตรบริหารธุรกิจมหาบัณฑิต สาขาวิชาการจัดการ');
     expect(facultyOptions(DEFAULT_PROGRAMS)).toHaveLength(4);
     expect(majorOptions(DEFAULT_PROGRAMS, ['รายงานวิจัย'])).toContain('รายงานวิจัย');
+  });
+});
+
+describe('canonicalMajor', () => {
+  it('completes a shortened discipline to the official program name', () => {
+    expect(canonicalMajor('หลักสูตรศิลปศาสตรมหาบัณฑิต สาขาวิชาภาษาอังกฤษ', DEFAULT_PROGRAMS)).toBe('หลักสูตรศิลปศาสตรมหาบัณฑิต สาขาวิชาภาษาอังกฤษศึกษา');
+    expect(canonicalMajor('ศิลปศาสตรมหาบัณฑิต สาขาภาษาอังกฤษศึกษา', DEFAULT_PROGRAMS)).toBe('หลักสูตรศิลปศาสตรมหาบัณฑิต สาขาวิชาภาษาอังกฤษศึกษา');
+  });
+
+  it('keeps the value when nothing or several programs match', () => {
+    expect(canonicalMajor('ภาษาอังกฤษ', DEFAULT_PROGRAMS)).toBe('ภาษาอังกฤษ');
+    expect(canonicalMajor('หลักสูตรนิติศาสตรมหาบัณฑิต สาขาวิชากฎหมาย', DEFAULT_PROGRAMS)).toBe('หลักสูตรนิติศาสตรมหาบัณฑิต สาขาวิชากฎหมาย');
+    expect(canonicalMajor('', DEFAULT_PROGRAMS)).toBe('');
   });
 });

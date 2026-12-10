@@ -6,7 +6,7 @@ import { toLibraryTitleCase } from "../../lib/title-case";
 import { TextSelect, ArrowRight, Save, Loader2, CheckCircle2, HardDrive, Link as LinkIcon, Plus, Minus, Bookmark, Users, UserCheck, Sparkles, ExternalLink, AlertTriangle } from "lucide-react";
 import type { DuplicateCandidate, Thesis } from "../../types/thesis";
 import { EDUCATION_LEVELS, MAJOR_FILTER_OPTIONS, RESEARCH_TYPES, RESOURCE_TYPES } from "../../constants/catalog";
-import { facultyForMajor, facultyOptions, majorOptions } from "../../lib/programs";
+import { canonicalMajor, facultyForMajor, facultyOptions, majorOptions } from "../../lib/programs";
 import { usePrograms } from "../_lib/usePrograms";
 import { useToast } from "../../components/ui/Toaster";
 import { stripPersonTitles } from "../../lib/authority/normalize";
@@ -166,7 +166,7 @@ export default function TDCExtractPage() {
         title_en: data.title_en || '',
         publish_year: data.publish_year || '',
         education_level: data.education_level || '',
-        major: data.major || '',
+        major: canonicalMajor(data.major, programs),
         faculty: facultyForMajor(data.major, programs) || prev.faculty || '',
         resource_type: data.resource_type || 'วิทยานิพนธ์',
         keywords: data.keywords || '',
@@ -336,6 +336,7 @@ export default function TDCExtractPage() {
       }
     }
 
+    parsed.major = canonicalMajor(parsed.major, programs);
     parsed.faculty = facultyForMajor(parsed.major, programs) || '';
     if (keywordsList.length > 0) parsed.keywords = keywordsList.join(', ');
     if (headingList.length > 0) parsed.subject_headings = headingList.join('\n');

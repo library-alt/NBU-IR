@@ -6,6 +6,8 @@ import { handleRouteError, readJson } from '../../../lib/errors';
 import { completeJson } from '../../../lib/openai';
 import { extractPdfRequestSchema } from '../../../lib/validation';
 import { toLibraryTitleCase } from '../../../lib/title-case';
+import { DEFAULT_PROGRAMS, canonicalMajor, programLabel, type AcademicProgram } from '../../../lib/programs';
+import { loadPrograms } from '../../../lib/programs-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,13 +67,36 @@ const SYSTEM_PROMPT = `คุณเป็นระบบ AI ผู้เชี�
   "statistics": "ชื่อสถิติที่ใช้ คั่นด้วยจุลภาค ไม่มีวงเล็บ ไม่ย่อคำ เช่น ร้อยละ, ค่าเฉลี่ย, ส่วนเบี่ยงเบนมาตรฐาน, t-test"
 }`;
 
+/** รายชื่อหลักสูตรที่ให้ AI เลือก (กันแปลชื่อสาขาจากเล่มภาษาอังกฤษเอง เช่น English Language Studies → ภาษาอังกฤษ) */
+const programPrompt = (programs: readonly AcademicProgram[]) => {
+  const labels = Array.from(new Set(programs.filter((p) => p.active !== false).map(programLabel)));
+  return labels.length === 0 ? '' : `
+
+11. "major": ต้องเลือกให้ตรงกับรายชื่อหลักสูตรของมหาวิทยาลัยด้านล่างนี้ทุกตัวอักษร (ถ้าตรงกับหลักสูตรใดหลักสูตรหนึ่ง)
+   เล่มภาษาอังกฤษให้จับคู่ชื่อปริญญาและสาขาภาษาอังกฤษกับหลักสูตรในรายการ ห้ามแปลเอง เช่น
+   "Master of Arts in English Language Studies" → "หลักสูตรศิลปศาสตรมหาบัณฑิต สาขาวิชาภาษาอังกฤษศึกษา"
+   "Doctor of Philosophy in Management" → "หลักสูตรปรัชญาดุษฎีบัณฑิต สาขาวิชาการจัดการ"
+   ถ้าไม่ตรงกับหลักสูตรใดเลย ให้เขียนตามที่พิมพ์ในเล่ม
+   รายชื่อหลักสูตร:
+${labels.map((l) => `   - ${l}`).join('\n')}`;
+};
+
+async function currentPrograms(): Promise<readonly AcademicProgram[]> {
+  try {
+    return (await loadPrograms()).programs;
+  } catch {
+    return DEFAULT_PROGRAMS;
+  }
+}
+
 export async function POST(req: Request) {
   try {
     assertAdmin(req);
     const { text } = extractPdfRequestSchema.parse(await readJson(req));
+    const programs = await currentPrograms();
     const { data } = await completeJson(
       [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: SYSTEM_PROMPT + programPrompt(programs) },
         { role: 'user', content: `นี่คือข้อความที่สกัดได้จาก 10 หน้าแรกของเล่ม:\n\n${text}` },
       ],
       0.1,
@@ -80,6 +105,11 @@ export async function POST(req: Request) {
     if (data && typeof data === 'object' && typeof (data as { title_en?: unknown }).title_en === 'string') {
       const d = data as { title_en: string };
       d.title_en = toLibraryTitleCase(d.title_en);
+    }
+    // ชื่อสาขาให้ตรงกับรายการหลักสูตร (เช่น "สาขาวิชาภาษาอังกฤษ" → "สาขาวิชาภาษาอังกฤษศึกษา")
+    if (data && typeof data === 'object' && typeof (data as { major?: unknown }).major === 'string') {
+      const d = data as { major: string };
+      d.major = canonicalMajor(d.major, programs);
     }
     return NextResponse.json(data);
   } catch (err) {
