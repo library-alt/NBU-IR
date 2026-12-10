@@ -89,10 +89,9 @@ function truncateBytes(value: string, max: number): string {
   return `${out.trimEnd()}…`;
 }
 
-/** ปี พ.ศ. (ข้อมูลเก็บเป็น พ.ศ.; ถ้าเป็น ค.ศ. แปลงให้) */
-function buddhistYear(year: string | null | undefined): string | null {
-  const ce = toGregorianYear(year);
-  return ce ? String(ce + 543) : null;
+/** ปีตามที่พิมพ์ในเล่ม (พ.ศ. สำหรับเล่มไทย, ค.ศ. ถ้าเล่มพิมพ์ปี ค.ศ.) — ใช้ใน 260 $c และ 502 $d */
+function printedYear(year: string | null | undefined): string | null {
+  return (year || '').match(/\d{4}/)?.[0] ?? null;
 }
 
 /** แยกเลขเรียก "ดน ปร.ด.พธท ห735ก 2568" → $a "ดน ปร.ด.พธท" $b "ห735ก 2568" (เลขผู้แต่ง + ปี) */
@@ -165,7 +164,7 @@ export function thesisToMarc(t: MarcSource, options: MarcOptions): MarcRecord {
   const itemType = options.itemType || MARC_DEFAULTS.itemType;
   const classSource = options.classSource || MARC_DEFAULTS.classSource;
   const yearCe = toGregorianYear(t.publish_year);
-  const yearBe = buddhistYear(t.publish_year);
+  const yearBe = printedYear(t.publish_year);
   const authors = splitPeople(t.author).map(clean).filter(Boolean);
   const titleTh = clean(t.title_th);
   const titleEn = clean(t.title_en);

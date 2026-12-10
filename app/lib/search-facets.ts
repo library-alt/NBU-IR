@@ -1,5 +1,6 @@
 // app/lib/search-facets.ts
 // ตรรกะของตัวกรอง (facet), การคัดกรองผลลัพธ์, เรียงลำดับ และแบ่งหน้า — ทำงานฝั่งเซิร์ฟเวอร์ (ไม่มีการเรียก DB)
+import { comparableYear } from './thesis';
 
 export const SAMPLE_BUCKETS = [
   '1 - 100 คน', '101 - 200 คน', '201 - 300 คน', '301 - 400 คน', '401 - 500 คน', '501 - 1,000 คน', 'มากกว่า 1,000 คน',
@@ -154,7 +155,7 @@ export function computeFacets(rows: readonly Row[]): Facets {
 
   return {
     resources: list(counters.resources).sort(byName),
-    years: list(counters.years).sort((a, b) => Number(b.val) - Number(a.val)),
+    years: list(counters.years).sort((a, b) => (comparableYear(b.val) ?? 0) - (comparableYear(a.val) ?? 0) || Number(b.val) - Number(a.val)),
     advisors: list(counters.advisors).sort(byName),
     majors: list(counters.majors).sort(byName),
     researchTypes: list(counters.researchTypes).sort(byName),
@@ -236,8 +237,8 @@ export function matchesFilters(row: Row, f: Filters): boolean {
   const hasMin = typeof f.yearMin === 'number';
   const hasMax = typeof f.yearMax === 'number';
   if (hasMin || hasMax) {
-    const year = Number(row.publish_year);
-    if (!str(row.publish_year) || isNaN(year) || year === 0) return false;
+    const year = comparableYear(str(row.publish_year));
+    if (year === null) return false;
     if (hasMin && year < (f.yearMin as number)) return false;
     if (hasMax && year > (f.yearMax as number)) return false;
   }
@@ -253,7 +254,7 @@ export function sortRows<T extends Row>(rows: T[], sortBy: SortOption): T[] {
     const na = Number(a.id), nb = Number(b.id);
     return !isNaN(na) && !isNaN(nb) ? nb - na : str(b.id).localeCompare(str(a.id));
   };
-  const year = (r: Row) => Number(r.publish_year || 0) || 0;
+  const year = (r: Row) => comparableYear(str(r.publish_year)) ?? 0;
   const cmp: Record<SortOption, (a: Row, b: Row) => number> = {
     relevance: (a, b) =>
       (Number(b.score ?? b.similarity) || 0) - (Number(a.score ?? a.similarity) || 0) || year(b) - year(a),

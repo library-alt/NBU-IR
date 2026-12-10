@@ -7,6 +7,7 @@ import { MAJOR_MAPPING } from "../constants";
 import { useJsonQuery } from "./useJsonQuery";
 import { relevanceTerms } from "../lib/search-query";
 import { highlightWords } from "../utils/highlight";
+import { comparableYear } from "../lib/thesis";
 import { buildSearchUrl, parseSearchUrl, writeSearchUrl, type SearchMode, type UrlSearchState } from "../utils/searchUrl";
 
 /** โหมดเริ่มต้น: ผสม (คำค้น + ความหมาย) */
@@ -219,7 +220,7 @@ export function useSearch() {
   };
 
   const facets = data?.facets ?? EMPTY_FACETS;
-  const years = facets.years.map((y) => Number(y.val)).filter((y) => !isNaN(y) && y > 0);
+  const years = facets.years.map((y) => comparableYear(y.val)).filter((y): y is number => y !== null);
   const globalMinYear = years.length === 0 ? 2500 : Math.min(...years);
   const globalMaxYear = years.length === 0 ? new Date().getFullYear() + 543 : Math.max(...years);
 
