@@ -20,6 +20,7 @@ export interface RateLimitRule {
 export const RATE_LIMITS = {
   login: { name: 'login', limit: 5, windowSeconds: 15 * 60, shared: true },
   chat: { name: 'chat', limit: 20, windowSeconds: 10 * 60, shared: true },
+  ask: { name: 'ask', limit: 15, windowSeconds: 10 * 60, shared: true },
   aiSearch: { name: 'ai-search', limit: 40, windowSeconds: 60, shared: true },
   search: { name: 'search', limit: 120, windowSeconds: 60 },
   suggest: { name: 'suggest', limit: 180, windowSeconds: 60 },

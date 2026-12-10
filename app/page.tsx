@@ -6,9 +6,10 @@ import Image from "next/image";
 import { useTheme } from "next-themes";
 import { 
   Search, ChevronDown, Moon, Sun, Plus, Minus, Loader2, Filter, X, 
-  ArrowUpDown, Type, Menu, BarChart2, Home as HomeIcon, Layers, Tag, 
+  ArrowUpDown, Type, Menu, BarChart2, Home as HomeIcon, MessageSquareText, Layers, Tag, 
   ChevronLeft, ChevronRight, RotateCcw, FlaskConical, Sparkles 
 } from "lucide-react";
+import Link from "next/link";
 
 // Types & Constants & Hooks
 import { Lang, Thesis } from "./types/thesis";
@@ -139,6 +140,7 @@ export default function Home() {
           <nav className="flex flex-col gap-3">
             <button onClick={() => { setIsSidebarOpen(false); searchData.handleReset(); }} className="flex items-center gap-3 w-full p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 text-blue-700 font-bold hover:bg-blue-100"><HomeIcon className="w-5 h-5" /> {t.home}</button>
             <button onClick={() => { setIsSidebarOpen(false); setShowStatsModal(true); }} className="flex items-center gap-3 w-full p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 font-bold hover:bg-slate-100"><BarChart2 className="w-5 h-5" /> {t.stats}</button>
+            <Link href="/ask" onClick={() => setIsSidebarOpen(false)} className="flex items-center gap-3 w-full p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 font-bold hover:bg-slate-100"><MessageSquareText className="w-5 h-5" /> {lang === 'th' ? 'ถามจากงานวิจัย' : 'Ask the research'}</Link>
           </nav>
         </div>
       </div>
