@@ -31,15 +31,19 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
   const [topDownloads, setTopDownloads] = useState<TopItem[]>([]);
   const [topViews, setTopViews] = useState<TopItem[]>([]);
   const [siteVisits, setSiteVisits] = useState(0);
-  const [isStatsLoading, setIsStatsLoading] = useState(false);
+  const [isStatsLoading, setIsStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState('');
 
   const generateYearsBE = (startOffset: number) => {
     return Array.from({length: startOffset}, (_, i) => currentYearBE - i);
   };
 
   useEffect(() => {
+    // ช่วงเวลาที่เลือกเปลี่ยนเร็ว ๆ: ทิ้งผลของคำขอเก่าที่ตอบกลับมาทีหลัง
+    let cancelled = false;
     const loadStats = async () => {
       setIsStatsLoading(true);
+      setStatsError('');
       let startDate = null;
       let endDate = null;
 
@@ -61,18 +65,26 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ getStats: true, timeframe: statTimeframe, startDate, endDate })
         });
-        const data = await res.json();
-        if (data.topDownloads) setTopDownloads(data.topDownloads);
-        if (data.topViews) setTopViews(data.topViews);
-        if (data.totalVisits !== undefined) setSiteVisits(data.totalVisits);
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        setTopDownloads(data.topDownloads || []);
+        setTopViews(data.topViews || []);
+        setSiteVisits(data.totalVisits || 0);
       } catch (e) {
+        if (cancelled) return;
         console.error("Failed to load stats:", e);
+        setTopDownloads([]);
+        setTopViews([]);
+        setSiteVisits(0);
+        setStatsError('โหลดสถิติไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
       } finally {
-        setIsStatsLoading(false);
+        if (!cancelled) setIsStatsLoading(false);
       }
     };
 
     loadStats();
+    return () => { cancelled = true; };
   }, [statTimeframe, statStartMonth, statEndMonth, statYear]);
 
   const { dialogProps } = useDialog(onClose);
@@ -131,6 +143,8 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
             </div>
           )}
 
+          {statsError && <p role="alert" className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-bold text-center">{statsError}</p>}
+
           {/* Visits Highlight */}
           <div className="mb-8 p-6 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-2xl border border-blue-100 dark:border-blue-800/50 flex flex-col items-center justify-center text-center shadow-inner relative">
              {isStatsLoading && <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm flex items-center justify-center rounded-2xl z-10"><Loader2 className="w-8 h-8 animate-spin text-blue-600" /></div>}
@@ -173,7 +187,7 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
                   </div>
                 </div>
               ))) : (
-                <p className="text-center text-slate-600 dark:text-slate-300 py-8">ไม่มีข้อมูลสถิติ</p>
+                <p className="text-center text-slate-600 dark:text-slate-300 py-8">{isStatsLoading ? '' : 'ไม่มีข้อมูลสถิติ'}</p>
               )}
             </div>
           </div>

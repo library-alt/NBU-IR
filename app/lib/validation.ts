@@ -59,8 +59,9 @@ export const trackStatSchema = z.object({
 export const statsRequestSchema = z.object({
   getStats: z.literal(true),
   timeframe: z.string().max(20).optional(),
-  startDate: z.string().max(40).optional(),
-  endDate: z.string().max(40).optional(),
+  // หน้า "รวมทั้งหมด" ส่ง null มา (ไม่จำกัดช่วงวันที่)
+  startDate: z.string().max(40).nullish(),
+  endDate: z.string().max(40).nullish(),
 });
 
 /** ถามจากงานวิจัยหลายเรื่อง (/api/ask) */

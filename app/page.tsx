@@ -22,6 +22,7 @@ import { ThesisCard } from "./components/thesis/ThesisCard";
 import { UserMenu } from "./components/member/UserMenu";
 import { ThesisModal } from "./components/thesis/ThesisModal";
 import { StatsModal } from "./components/thesis/StatsModal";
+import { AskFab } from "./components/ui/AskFab";
 import { AISummaryModal } from "./components/thesis/AISummaryModal";
 import { ThesisChatModal } from "./components/thesis/ThesisChatModal";
 import { SearchSuggestInput, type Suggestion } from "./components/ui/SearchSuggest";
@@ -541,6 +542,8 @@ export default function Home() {
       {selectedThesis && (
         <ThesisModal thesis={selectedThesis} onClose={() => setSelectedThesis(null)} t={t} onTagClick={handleTagClick} onTrackStat={searchData.trackStat} getPreviewUrl={getPreviewUrl} getDirectDownloadUrl={getDirectDownloadUrl} />
       )}
+      <AskFab lang={lang} />
+
       {showStatsModal && (
         <StatsModal onClose={() => setShowStatsModal(false)} t={t} />
       )}

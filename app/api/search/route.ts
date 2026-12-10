@@ -27,8 +27,8 @@ async function getStats(body: Body) {
   // ไม่ระบุช่วงวันที่ = สถิติตลอดกาล
   if (timeframe === 'all' || !startDate || !endDate) {
     const [dls, vws, visits] = await Promise.all([
-      supabase.from('theses').select('id, title_th, author, download_count').order('download_count', { ascending: false }).limit(10),
-      supabase.from('theses').select('id, title_th, author, view_count').order('view_count', { ascending: false }).limit(10),
+      supabase.from('theses').select('id, title_th, author, download_count').order('download_count', { ascending: false, nullsFirst: false }).gt('download_count', 0).limit(10),
+      supabase.from('theses').select('id, title_th, author, view_count').order('view_count', { ascending: false, nullsFirst: false }).gt('view_count', 0).limit(10),
       supabase.from('usage_logs').select('*', { count: 'exact', head: true }).eq('action_type', 'view'),
     ]);
     for (const r of [dls, vws, visits]) if (r.error) throw r.error;
