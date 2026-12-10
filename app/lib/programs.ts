@@ -70,6 +70,28 @@ export function facultyForMajor(major: string | null | undefined, programs: read
   return d ? only(list.filter(sameDiscipline)) : null;
 }
 
+/**
+ * ปรับชื่อหลักสูตร/สาขาให้ตรงกับรายการหลักสูตรของมหาวิทยาลัย
+ * เช่น AI แปลจากเล่มภาษาอังกฤษเป็น "หลักสูตรศิลปศาสตรมหาบัณฑิต สาขาวิชาภาษาอังกฤษ"
+ * → "หลักสูตรศิลปศาสตรมหาบัณฑิต สาขาวิชาภาษาอังกฤษศึกษา" — ถ้าจับคู่ได้ไม่ชัด (0 หรือหลายหลักสูตร) คืนค่าเดิม
+ */
+export function canonicalMajor(major: string | null | undefined, programs: readonly AcademicProgram[]): string {
+  const original = (major ?? '').trim();
+  if (!original) return original;
+  const { degree, discipline } = parseDegree(original);
+  const d = norm(discipline);
+  if (!d) return original;
+  const list = programs.filter((p) => p.active !== false && p.discipline.trim());
+  const close = (p: AcademicProgram) => {
+    const pd = norm(p.discipline);
+    return pd === d || pd.startsWith(d) || d.startsWith(pd);
+  };
+  const candidates = degree ? list.filter((p) => norm(p.degree) === norm(degree)) : list;
+  const exact = candidates.filter((p) => norm(p.discipline) === d);
+  const matches = exact.length > 0 ? exact : candidates.filter(close);
+  return matches.length === 1 ? programLabel(matches[0]) : original;
+}
+
 /** รายชื่อคณะ (ไม่ซ้ำ) */
 export function facultyOptions(programs: readonly AcademicProgram[]): string[] {
   return Array.from(new Set(programs.map((p) => p.faculty.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'th'));
