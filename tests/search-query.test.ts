@@ -14,6 +14,8 @@ describe('toIlikePattern', () => {
 describe('buildCondition', () => {
   it('ค้นหาหลายคอลัมน์ตามช่องค้นหา', () => {
     expect(buildCondition('title', 'ภาวะผู้นำ')).toBe('title_th.ilike.%ภาวะผู้นำ%,title_en.ilike.%ภาวะผู้นำ%');
+    expect(buildCondition('subject', 'มลพิษทางอากาศ -- การจัดการ')).toBe('subject_headings.ilike.%มลพิษทางอากาศ%--%การจัดการ%');
+    expect(buildCondition('all', 'x')).toContain('subject_headings.ilike.%x%');
     expect(buildCondition('advisor', 'สมชาย')).toBe('advisor_1.ilike.%สมชาย%,advisor_2.ilike.%สมชาย%,advisor_3.ilike.%สมชาย%');
   });
   it('ช่องที่ไม่รู้จักใช้ "ทุกช่อง"', () => {

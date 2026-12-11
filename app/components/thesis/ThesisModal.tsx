@@ -8,6 +8,7 @@ import { Thesis } from "../../types/thesis";
 import type { Dictionary } from "../../constants";
 import { FavoriteButton } from "../member/FavoriteButton";
 import { displayTitle, displayTitleLang, secondaryTitle } from '../../lib/title';
+import { splitSubjectHeadings } from '../../lib/thesis';
 
 interface ThesisModalProps {
   thesis: Thesis;
@@ -175,6 +176,20 @@ export function ThesisModal({
               {activeTab === 'th' ? (thesis.abstract_th || "ไม่มีข้อมูลบทคัดย่อภาษาไทย") : (thesis.abstract_en || "No abstract available.")}
             </div>
           </div>
+
+          {/* หัวเรื่อง (Subject headings) */}
+          {splitSubjectHeadings(thesis.subject_headings).length > 0 && (
+            <div>
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-300 block mb-2">หัวเรื่อง (Subject Headings)</span>
+              <div className="flex flex-wrap gap-2">
+                {splitSubjectHeadings(thesis.subject_headings).map((h) => (
+                  <button key={h} onClick={() => handleTag("subject", h)} className="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-xl border border-indigo-100 dark:border-indigo-800 transition-colors text-left">
+                    {h}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* คำสืบค้น (Keywords) */}
           {thesis.keywords && (
