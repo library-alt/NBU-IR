@@ -92,7 +92,8 @@ export const DICT = {
       author: "ชื่อผู้แต่ง",
       year: "ปีที่พิมพ์",
       major: "สาขาวิชา",
-      advisor: "อาจารย์ที่ปรึกษา"
+      advisor: "อาจารย์ที่ปรึกษา",
+      subject: "หัวเรื่อง"
     }
   },
   en: {
@@ -187,7 +188,8 @@ export const DICT = {
       author: "Author",
       year: "Publish Year",
       major: "Major",
-      advisor: "Advisor"
+      advisor: "Advisor",
+      subject: "Subject Heading"
     }
   },
   ch: {
@@ -282,7 +284,8 @@ export const DICT = {
       author: "作者",
       year: "出版年份",
       major: "专业",
-      advisor: "指导老师"
+      advisor: "指导老师",
+      subject: "主题词"
     }
   }
 };
@@ -317,5 +320,6 @@ export const getSearchFields = (t: Dictionary) => [
   { value: "author", label: t.fields.author },
   { value: "year", label: t.fields.year },
   { value: "major", label: t.fields.major },
-  { value: "advisor", label: t.fields.advisor }
+  { value: "advisor", label: t.fields.advisor },
+  { value: "subject", label: t.fields.subject }
 ];

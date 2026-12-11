@@ -2,7 +2,7 @@
 // สร้างเงื่อนไขค้นหาแบบ PostgREST (.or / .not) จากคำค้นของผู้ใช้
 
 export const SEARCH_FIELDS = [
-  'all', 'title', 'author', 'advisor', 'year', 'major', 'education_level', 'keyword', 'call_number',
+  'all', 'title', 'author', 'advisor', 'year', 'major', 'education_level', 'keyword', 'subject', 'call_number',
 ] as const;
 export type SearchField = (typeof SEARCH_FIELDS)[number];
 
@@ -14,9 +14,10 @@ const FIELD_COLUMNS: Record<SearchField, string[]> = {
   major: ['major'],
   education_level: ['education_level'],
   keyword: ['keywords'],
+  subject: ['subject_headings'],
   call_number: ['call_number'],
   all: [
-    'title_th', 'title_en', 'keywords', 'author', 'major', 'advisor_1', 'advisor_2', 'advisor_3',
+    'title_th', 'title_en', 'keywords', 'subject_headings', 'author', 'major', 'advisor_1', 'advisor_2', 'advisor_3',
     'resource_type', 'call_number', 'abstract_th',
   ],
 };

@@ -15,6 +15,7 @@ import { doiUrl } from "../../lib/pid";
 import { FavoriteButton } from "../../components/member/FavoriteButton";
 import { UserMenu } from "../../components/member/UserMenu";
 import { displayTitle, displayTitleLang, secondaryTitle } from '../../lib/title';
+import { splitSubjectHeadings } from '../../lib/thesis';
 
 interface Props {
   thesis: Thesis;
@@ -245,6 +246,20 @@ export default function ThesisDetailClient({ thesis, pid, persistentLink }: Prop
             <p lang="en" className="text-slate-700 dark:text-slate-300 leading-loose whitespace-pre-line text-base md:text-lg font-serif">
               {thesis.abstract_en}
             </p>
+          </div>
+        )}
+
+        {/* หัวเรื่อง */}
+        {splitSubjectHeadings(thesis.subject_headings).length > 0 && (
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+            <h3 className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">หัวเรื่อง (Subject Headings)</h3>
+            <div className="flex flex-wrap gap-2">
+              {splitSubjectHeadings(thesis.subject_headings).map((h) => (
+                <Link key={h} href={`/?q=${encodeURIComponent(h)}&field=subject`} className="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 rounded-xl text-xs font-bold transition-colors">
+                  {h}
+                </Link>
+              ))}
+            </div>
           </div>
         )}
 

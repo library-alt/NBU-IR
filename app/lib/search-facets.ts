@@ -43,13 +43,14 @@ export function relevanceScore(row: Row, terms: readonly string[]): number {
 
 /** คอลัมน์ที่ช่อง "ค้นหาในผลลัพธ์" แต่ละแบบใช้ */
 const REFINE_COLUMNS: Record<string, string[]> = {
-  all: ['title_th', 'title_en', 'author', 'keywords', 'major', 'abstract_th'],
+  all: ['title_th', 'title_en', 'author', 'keywords', 'subject_headings', 'major', 'abstract_th'],
   title: ['title_th', 'title_en'],
   author: ['author'],
   year: ['publish_year'],
   major: ['major'],
   advisor: ['advisor_1', 'advisor_2', 'advisor_3'],
   keyword: ['keywords'],
+  subject: ['subject_headings'],
   education_level: ['education_level'],
   call_number: ['call_number'],
 };

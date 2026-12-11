@@ -16,7 +16,7 @@ import { idSchema, statsRangeSchema, thesisUpdateSchema } from '../../lib/valida
 const PAGE_SIZE = 20;
 const UNSPECIFIED = 'ไม่ได้ระบุ';
 const ADMIN_LIST_BASE = [...PUBLIC_THESIS_COLUMNS, 'pid', 'doi', 'created_at'];
-const ADMIN_LIST_SELECT = [...ADMIN_LIST_BASE, ...FACULTY_COLUMNS].join(', ');
+const ADMIN_LIST_SELECT = [...new Set([...ADMIN_LIST_BASE, ...FACULTY_COLUMNS])].join(', ');
 
 export async function GET(req: Request) {
   try {

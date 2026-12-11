@@ -6,7 +6,7 @@ export const PUBLIC_THESIS_COLUMNS = [
   'id', 'title_th', 'title_en', 'author', 'publish_year', 'education_level', 'major', 'resource_type',
   'abstract_th', 'abstract_en', 'advisor_1', 'advisor_2', 'advisor_3', 'tdc_url', 'drive_url', 'keywords',
   'call_number', 'view_count', 'download_count', 'ai_summary', 'has_chat', 'research_type', 'sample_size',
-  'instruments', 'statistics',
+  'instruments', 'statistics', 'subject_headings',
 ] as const;
 
 /** คอลัมน์ที่เพิ่มโดย migration 20261205000001 (PID) */
