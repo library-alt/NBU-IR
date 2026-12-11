@@ -19,6 +19,9 @@ import { splitSubjectHeadings } from "../../lib/thesis";
 import { buildIndexChunks, defaultModes, uploadIndexChunks } from "../_lib/chatIndex";
 import { ComboInput } from "../_components/ComboInput";
 import { KohaCallNumberLookup } from "../_components/KohaCallNumberLookup";
+import { SubjectHeadingLookup } from "../_components/SubjectHeadingLookup";
+import { addSubjectHeading } from "../../lib/subject-headings";
+import { isEnglishOnly } from "../../lib/title";
 import { PossibleDuplicates } from "../_components/PossibleDuplicates";
 
 interface ExtractedPdf {
@@ -619,7 +622,10 @@ export default function TDCExtractPage() {
             </div>
 
             <div>
-              <label htmlFor="tdc-subject-headings" className="block text-xs font-bold text-slate-500 mb-1">หัวเรื่อง (Subject Heading)</label>
+              <div className="flex items-end justify-between gap-2 mb-1">
+                <label htmlFor="tdc-subject-headings" className="block text-xs font-bold text-slate-500">หัวเรื่อง (Subject Heading)</label>
+                <SubjectHeadingLookup value={extractedData.subject_headings} keywords={extractedData.keywords} title={extractedData.title_th || extractedData.title_en} preferEnglish={isEnglishOnly(extractedData)} onAdd={(h) => { setExtractedData((prev) => ({ ...prev, subject_headings: addSubjectHeading(prev.subject_headings, h) })); toast.success(`เพิ่มหัวเรื่อง "${h}" แล้ว`); }} />
+              </div>
               <textarea id="tdc-subject-headings" value={extractedData.subject_headings || ''} onChange={e => set('subject_headings', e.target.value)} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-20" placeholder={"บรรทัดละ 1 หัวเรื่อง เช่น\nการจัดการ -- วิจัย\n(เล่มภาษาอังกฤษ: Management -- Research)"} />
               <p className="mt-1 text-xs text-slate-500">เล่มภาษาไทยใช้หัวเรื่องภาษาไทย เล่มภาษาอังกฤษใช้หัวเรื่องภาษาอังกฤษตามเล่ม · ส่งออก MARC 650</p>
             </div>

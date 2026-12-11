@@ -27,6 +27,8 @@ npm run dev
 | `DUPLICATE_SIMILARITY_THRESHOLD` | – | ค่า similarity ที่ถือว่าอาจซ้ำตอนนำเข้า (ค่าเริ่มต้น `0.95`) |
 | `KOHA_OPAC_URL` | – | URL ของ Koha OPAC สำหรับปุ่ม "ค้นใน Koha" ตรงช่องเลขเรียกหนังสือ (ค่าเริ่มต้น `https://lib.northbkk.ac.th`; ต้องเปิด syspref `ILS-DI`) |
 | `KOHA_ACCESS_KEY` | – | ไม่บังคับ: รหัส (ตัวอักษร/ตัวเลข 16–128 ตัว) ที่แนบเป็น `&nbuir_key=…` ท้ายคำค้น Koha ให้ผู้ดูแลตั้ง fail2ban `ignoreregex = nbuir_key=<รหัส>` ใน jail ที่นับการค้น OPAC (IP ของ Vercel เปลี่ยนตลอด จึงใช้ `ignoreip` ไม่ได้) |
+| `SUBJECT_HEADING_API_URL` | – | URL ของระบบค้นหัวเรื่อง Smart Subject Finder สำหรับปุ่ม "ค้นหัวเรื่อง" ตรงช่องหัวเรื่อง (ค่าเริ่มต้น `https://subjectheading.vercel.app`) |
+| `SUBJECT_HEADING_API_KEY` | – | ไม่บังคับ: key ที่ตั้งไว้ใน `SEARCH_API_KEYS` ของระบบหัวเรื่อง ส่งใน header `X-API-Key` เพื่อได้โควตาแยก (ไม่ตั้งก็ใช้ได้ จำกัด 60 ครั้ง/นาที) |
 | `SEMANTIC_MIN_SIMILARITY` | – | ค้นแบบ Semantic: similarity ขั้นต่ำที่แสดง (ค่าเริ่มต้น `0.25`) |
 | `SEMANTIC_MAX_RESULTS` | – | ค้นแบบ Semantic: จำนวนผลลัพธ์สูงสุด (ค่าเริ่มต้น `200`) |
 | `HYBRID_MIN_SIMILARITY` | – | ค้นแบบผสม: similarity ขั้นต่ำของผลจากความหมายที่นำมารวม (ค่าเริ่มต้น `0.3`) |
