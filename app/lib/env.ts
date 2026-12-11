@@ -64,3 +64,13 @@ export function getKohaAccessKey(): string | null {
   const key = optionalEnv('KOHA_ACCESS_KEY')?.trim();
   return key && /^[A-Za-z0-9_-]{16,128}$/.test(key) ? key : null;
 }
+
+/** URL ของระบบค้นหัวเรื่อง Smart Subject Finder (ปุ่ม "ค้นหัวเรื่อง") */
+export function getSubjectHeadingApiUrl(): string {
+  return (optionalEnv('SUBJECT_HEADING_API_URL') || 'https://subjectheading.vercel.app').replace(/\/+$/, '');
+}
+
+/** ไม่บังคับ: API key ของระบบหัวเรื่อง (ส่งใน header X-API-Key เพื่อได้โควตาแยก) */
+export function getSubjectHeadingApiKey(): string | null {
+  return optionalEnv('SUBJECT_HEADING_API_KEY')?.trim() || null;
+}

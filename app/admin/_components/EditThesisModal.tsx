@@ -18,6 +18,9 @@ import { DEFAULT_PROGRAMS, facultyForMajor, facultyOptions, majorOptions } from 
 import { usePrograms } from "../_lib/usePrograms";
 import { PossibleDuplicates } from "./PossibleDuplicates";
 import { KohaCallNumberLookup } from "./KohaCallNumberLookup";
+import { SubjectHeadingLookup } from "./SubjectHeadingLookup";
+import { addSubjectHeading } from "../../lib/subject-headings";
+import { isEnglishOnly } from "../../lib/title";
 
 interface Props {
   item: Thesis;
@@ -214,7 +217,10 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
             </div>
 
             <div>
-              <label htmlFor="edit-subject-headings" className="block text-sm font-bold mb-1">หัวเรื่อง (Subject Heading)</label>
+              <div className="flex items-end justify-between gap-2 mb-1">
+                <label htmlFor="edit-subject-headings" className="block text-sm font-bold">หัวเรื่อง (Subject Heading)</label>
+                <SubjectHeadingLookup value={form.subject_headings} keywords={form.keywords} title={form.title_th || form.title_en} preferEnglish={isEnglishOnly(form)} onAdd={(h) => { setForm((f) => ({ ...f, subject_headings: addSubjectHeading(f.subject_headings, h) })); toast.success(`เพิ่มหัวเรื่อง "${h}" แล้ว`); }} />
+              </div>
               <textarea id="edit-subject-headings" value={form.subject_headings || ""} onChange={(e) => set("subject_headings", e.target.value)} className={`${inputClass} h-24`} placeholder={"บรรทัดละ 1 หัวเรื่อง เช่น\nมวย -- การบริหาร -- วิจัย\nการจัดการ -- วิจัย"} />
               <p className="mt-1 text-xs text-slate-500">พิมพ์บรรทัดละ 1 หัวเรื่อง ใช้ “ -- ” คั่นหัวเรื่องย่อย · เล่มภาษาอังกฤษใช้หัวเรื่องภาษาอังกฤษตามเล่ม · ส่งออก MARC 650</p>
             </div>
