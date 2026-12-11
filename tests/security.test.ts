@@ -28,7 +28,9 @@ describe('admin session cookie', () => {
     const token = createSessionToken(now);
     const [exp, nonce, sig] = token.split('.');
     expect(verifySessionToken(`${Number(exp) + 9999}.${nonce}.${sig}`, now)).toBe(false);
-    expect(verifySessionToken(`${exp}.${nonce}.${sig.slice(0, -1)}A`, now)).toBe(false);
+    // เปลี่ยนตัวท้ายเป็นตัวอื่นเสมอ (ถ้าลายเซ็นลงท้ายด้วย A อยู่แล้ว การแทนด้วย A จะไม่ได้แก้อะไร)
+    const tampered = sig.slice(0, -1) + (sig.endsWith('A') ? 'B' : 'A');
+    expect(verifySessionToken(`${exp}.${nonce}.${tampered}`, now)).toBe(false);
     expect(verifySessionToken(token, now + 9 * 3600 * 1000)).toBe(false); // หมดอายุ (8 ชม.)
     process.env.ADMIN_PASSWORD = 'changed';
     expect(verifySessionToken(token, now)).toBe(false); // เปลี่ยนรหัสผ่าน → session เดิมใช้ไม่ได้
