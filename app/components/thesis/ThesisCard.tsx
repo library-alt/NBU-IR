@@ -163,16 +163,12 @@ export function ThesisCard({
             </a>
           )}
 
-          {/* ⭐️ เช็คสถานะ TDC: ถ้าไม่มีลิงก์ ให้แสดงป้ายสีเทาว่า "ไม่ได้เผยแพร่บน TDC" */}
+          {/* ลิงก์ TDC: แสดงเฉพาะเล่มที่เผยแพร่บน TDC แล้ว */}
           {item.tdc_url ? (
             <a href={item.tdc_url} target="_blank" rel="noreferrer" onClick={() => onTrackStat(item.id, 'view')} className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 font-bold text-white bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 rounded-xl transition-colors shadow-sm text-sm">
               <ExternalLink className="w-4 h-4" /> TDC
             </a>
-          ) : (
-            <span className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 font-semibold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 px-3 py-2 rounded-xl text-xs select-none">
-              ไม่ได้เผยแพร่บน TDC
-            </span>
-          )}
+          ) : null}
 
         </div>
       </div>

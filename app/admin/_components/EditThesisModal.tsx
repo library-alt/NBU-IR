@@ -18,8 +18,7 @@ import { DEFAULT_PROGRAMS, facultyForMajor, facultyOptions, majorOptions } from 
 import { usePrograms } from "../_lib/usePrograms";
 import { PossibleDuplicates } from "./PossibleDuplicates";
 import { KohaCallNumberLookup } from "./KohaCallNumberLookup";
-import { SubjectHeadingLookup } from "./SubjectHeadingLookup";
-import { addSubjectHeading } from "../../lib/subject-headings";
+import { SubjectHeadingEditor } from "./SubjectHeadingEditor";
 import { isEnglishOnly } from "../../lib/title";
 
 interface Props {
@@ -216,14 +215,8 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
               <div><label className="block text-sm font-bold mb-1">ลิงก์ TDC</label><input type="url" value={form.tdc_url || ""} onChange={(e) => set("tdc_url", e.target.value)} className={inputClass} /></div>
             </div>
 
-            <div>
-              <div className="flex items-end justify-between gap-2 mb-1">
-                <label htmlFor="edit-subject-headings" className="block text-sm font-bold">หัวเรื่อง (Subject Heading)</label>
-                <SubjectHeadingLookup value={form.subject_headings} keywords={form.keywords} title={form.title_th || form.title_en} preferEnglish={isEnglishOnly(form)} onAdd={(h) => { setForm((f) => ({ ...f, subject_headings: addSubjectHeading(f.subject_headings, h) })); toast.success(`เพิ่มหัวเรื่อง "${h}" แล้ว`); }} />
-              </div>
-              <textarea id="edit-subject-headings" value={form.subject_headings || ""} onChange={(e) => set("subject_headings", e.target.value)} className={`${inputClass} h-24`} placeholder={"บรรทัดละ 1 หัวเรื่อง เช่น\nมวย -- การบริหาร -- วิจัย\nการจัดการ -- วิจัย"} />
-              <p className="mt-1 text-xs text-slate-500">พิมพ์บรรทัดละ 1 หัวเรื่อง ใช้ “ -- ” คั่นหัวเรื่องย่อย · เล่มภาษาอังกฤษใช้หัวเรื่องภาษาอังกฤษตามเล่ม · ส่งออก MARC 650</p>
-            </div>
+            <SubjectHeadingEditor id="edit-subject-headings" value={form.subject_headings} onChange={(v) => set("subject_headings", v)}
+              keywords={form.keywords} title={form.title_th || form.title_en} preferEnglish={isEnglishOnly(form)} />
             <div><label className="block text-sm font-bold mb-1">คำสืบค้น (Keywords)</label><input type="text" value={form.keywords || ""} onChange={(e) => set("keywords", e.target.value)} className={inputClass} /></div>
             <div><label className="block text-sm font-bold mb-1">บทคัดย่อ (TH) / สารสังเขป</label><textarea value={form.abstract_th || ""} onChange={(e) => set("abstract_th", e.target.value)} className={`${inputClass} h-24`} /></div>
             <div><label className="block text-sm font-bold mb-1">บทคัดย่อ (EN)</label><textarea value={form.abstract_en || ""} onChange={(e) => set("abstract_en", e.target.value)} className={`${inputClass} h-24`} /></div>

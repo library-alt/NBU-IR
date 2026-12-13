@@ -15,12 +15,29 @@ export const PID_COLUMNS = ['pid', 'doi', 'created_at', 'updated_at'] as const;
 /** คอลัมน์ที่เพิ่มโดย migration 20261209000010 (คณะ) — ใช้ในหน้าแอดมินและการส่งออก MARC */
 export const FACULTY_COLUMNS = ['faculty', 'subject_headings'] as const;
 
-/** หัวเรื่อง: บรรทัดละ 1 หัวเรื่อง (รับ ; ด้วย) — ตัดช่องว่างและค่าซ้ำ */
+/** ช่องว่างระหว่างอักษรไทยสองตัว = รอยต่อระหว่างหัวเรื่อง (หัวเรื่องไทยไม่เว้นวรรคในคำ; " -- " ไม่เข้าเงื่อนไข) */
+const THAI_HEADING_GAP = /(?<=[\u0E00-\u0E7F)])\s+(?=[\u0E00-\u0E7F])/;
+
+/** หัวเรื่องย่อย: ตัดช่องว่างเกินและจัด " -- " ให้เป็นรูปแบบเดียวกัน */
+export function normalizeSubjectHeading(heading: string): string {
+  return heading
+    .split(/\s*-{2,}\s*/)
+    .map((p) => p.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' -- ');
+}
+
+/**
+ * หัวเรื่อง: บรรทัดละ 1 หัวเรื่อง (รับ ; ด้วย) — ตัดช่องว่างและค่าซ้ำ
+ * ข้อมูลเก่าบางเล่มเก็บหลายหัวเรื่องติดกันในบรรทัดเดียวคั่นด้วยช่องว่าง เช่น
+ * "สวนสาธารณะ -- วิจัย สวนสาธารณะในเมือง -- วิจัย" — แยกที่ช่องว่างระหว่างอักษรไทยเมื่อบรรทัดนั้นมี " -- "
+ */
 export function splitSubjectHeadings(value: string | null | undefined): string[] {
   const seen = new Set<string>();
   return (value ?? '')
     .split(/[\r\n;]+/)
-    .map((h) => h.replace(/\s+/g, ' ').trim())
+    .flatMap((line) => (/-{2,}/.test(line) ? line.trim().split(THAI_HEADING_GAP) : [line]))
+    .map(normalizeSubjectHeading)
     .filter((h) => h && !seen.has(h) && seen.add(h));
 }
 
