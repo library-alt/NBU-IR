@@ -221,16 +221,12 @@ export function ThesisModal({
               </a>
             )}
 
-            {/* ⭐️ เช็คสถานะ TDC: ถ้ามีให้เปิด ถ้าไม่มีให้แสดงป้าย */}
+            {/* ลิงก์ TDC: แสดงเฉพาะเล่มที่เผยแพร่บน TDC แล้ว */}
             {thesis.tdc_url ? (
               <a href={thesis.tdc_url} target="_blank" rel="noreferrer" onClick={() => onTrackStat(thesis.id, 'view')} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl transition-colors shadow-sm text-sm">
                 <ExternalLink className="w-4 h-4" /> เปิดบน TDC
               </a>
-            ) : (
-              <span className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 select-none">
-                ไม่ได้เผยแพร่บน TDC
-              </span>
-            )}
+            ) : null}
           </div>
         </div>
 

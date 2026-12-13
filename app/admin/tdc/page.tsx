@@ -19,8 +19,7 @@ import { splitSubjectHeadings } from "../../lib/thesis";
 import { buildIndexChunks, defaultModes, uploadIndexChunks } from "../_lib/chatIndex";
 import { ComboInput } from "../_components/ComboInput";
 import { KohaCallNumberLookup } from "../_components/KohaCallNumberLookup";
-import { SubjectHeadingLookup } from "../_components/SubjectHeadingLookup";
-import { addSubjectHeading } from "../../lib/subject-headings";
+import { SubjectHeadingEditor } from "../_components/SubjectHeadingEditor";
 import { isEnglishOnly } from "../../lib/title";
 import { PossibleDuplicates } from "../_components/PossibleDuplicates";
 
@@ -621,14 +620,8 @@ export default function TDCExtractPage() {
               <input type="text" value={extractedData.drive_url || ''} onChange={e => setExtractedData({...extractedData, drive_url: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-emerald-600 outline-none focus:border-emerald-400" placeholder="วางลิงก์ Google Drive" />
             </div>
 
-            <div>
-              <div className="flex items-end justify-between gap-2 mb-1">
-                <label htmlFor="tdc-subject-headings" className="block text-xs font-bold text-slate-500">หัวเรื่อง (Subject Heading)</label>
-                <SubjectHeadingLookup value={extractedData.subject_headings} keywords={extractedData.keywords} title={extractedData.title_th || extractedData.title_en} preferEnglish={isEnglishOnly(extractedData)} onAdd={(h) => { setExtractedData((prev) => ({ ...prev, subject_headings: addSubjectHeading(prev.subject_headings, h) })); toast.success(`เพิ่มหัวเรื่อง "${h}" แล้ว`); }} />
-              </div>
-              <textarea id="tdc-subject-headings" value={extractedData.subject_headings || ''} onChange={e => set('subject_headings', e.target.value)} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-20" placeholder={"บรรทัดละ 1 หัวเรื่อง เช่น\nการจัดการ -- วิจัย\n(เล่มภาษาอังกฤษ: Management -- Research)"} />
-              <p className="mt-1 text-xs text-slate-500">เล่มภาษาไทยใช้หัวเรื่องภาษาไทย เล่มภาษาอังกฤษใช้หัวเรื่องภาษาอังกฤษตามเล่ม · ส่งออก MARC 650</p>
-            </div>
+            <SubjectHeadingEditor id="tdc-subject-headings" compact value={extractedData.subject_headings} onChange={(v) => set('subject_headings', v)}
+              keywords={extractedData.keywords} title={extractedData.title_th || extractedData.title_en} preferEnglish={isEnglishOnly(extractedData)} />
             <div><label className="block text-xs font-bold text-slate-400 mb-1">คำสืบค้น (Keywords)</label><textarea value={extractedData.keywords || ''} onChange={e => setExtractedData({...extractedData, keywords: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-20" /></div>
             <div><label className="block text-xs font-bold text-slate-400 mb-1">บทคัดย่อ (TH)</label><textarea value={extractedData.abstract_th || ''} onChange={e => setExtractedData({...extractedData, abstract_th: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-400 h-24" /></div>
             {/* ระเบียบวิธีวิจัย (AI สกัดจากบทคัดย่อ) — ใช้เป็นตัวกรองในหน้าค้นหา */}
