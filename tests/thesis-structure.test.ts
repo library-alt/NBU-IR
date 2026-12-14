@@ -33,6 +33,22 @@ describe('pageFromTextItems', () => {
     expect(p.lines).toEqual(['มหาวิทยาลัย ๑๒', 'บทนำ ข้อความ']);
     expect(p.printedNumber).toBe(12);
   });
+
+  it('puts floating upper marks back on their letters (อาจจำนงค์, ข้อมูล)', () => {
+    const mark = (str: string, x: number, y: number, width = 0) => ({ str, transform: [12, 0, 0, 12, x, y], width, height: 4 });
+    const p = pageFromTextItems([
+      // "อาจจานงค์" 9 อักษร (มี ์ 1 ตัว = 8 ตัวที่กินที่) กว้าง 80 → ตัวละ 10; นิคหิตลอยอยู่สูงกว่าบรรทัด ที่ขอบขวาของ "จ" ตัวที่สอง
+      item('ฐาปนี', 100, 800, 50), item('อาจจานงค์', 160, 800, 80), mark('\u0E4D', 200, 806),
+      // "ขอมูล" + ไม้โทลอยเหนือ "ข" (ชิ้นมีความกว้าง)
+      item('ขอมูล', 100, 700, 40), mark('\u0E49', 104, 707, 3),
+    ], 1);
+    expect(p.lines).toEqual(['ฐาปนี อาจจำนงค์', 'ข้อมูล']);
+  });
+
+  it('keeps a stray mark on its own line when nothing is under it', () => {
+    const p = pageFromTextItems([item('ข้อความ', 100, 800, 40), { str: '\u0E48', transform: [12, 0, 0, 12, 400, 600], width: 0, height: 4 }], 1);
+    expect(p.lines).toEqual(['ข้อความ', '\u0E48']);
+  });
 });
 
 describe('structureThesis', () => {
