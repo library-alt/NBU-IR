@@ -42,6 +42,8 @@ export function cleanAndRepairThaiText(text: string): string {
   cleaned = cleaned.replace(/\u0E4D\s*\u0E32/g, '\u0E33');
   cleaned = cleaned.replace(/\u0E4D\s*([\u0E48-\u0E4B])\s*\u0E32/g, '$1\u0E33');
   cleaned = cleaned.replace(/([\u0E48-\u0E4B])\s*\u0E4D\s*\u0E32/g, '$1\u0E33');
+  // นิคหิตมาหลังสระอา (แทรกตำแหน่งเลื่อนไปหนึ่งตัว): "จาํ" → "จำ"
+  cleaned = cleaned.replace(/\u0E32\s*\u0E4D/g, '\u0E33');
   // ช่องว่างแทรกก่อนสระอำ: "จ ำนวน" → "จำนวน"
   cleaned = cleaned.replace(/([\u0E01-\u0E2E][\u0E48-\u0E4B]?)\s+\u0E33/g, '$1\u0E33');
   // วรรณยุกต์มาก่อนสระบน → สลับให้สระบนมาก่อน (ลำดับมาตรฐาน)

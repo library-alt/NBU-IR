@@ -12,7 +12,7 @@ import { useToast } from "../../components/ui/Toaster";
 import { stripPersonTitles } from "../../lib/authority/normalize";
 import { toDriveDirectDownload } from "../../utils/drive";
 import { HttpError, errorMessage, fetchJson } from "../../utils/http";
-import { extractPdfPages } from "../../utils/pdfChunker";
+import { extractPdfPages, renderPdfPageImages } from "../../utils/pdfChunker";
 import { structureThesis, type PageText, type StructuredThesis } from "../../utils/thesisStructure";
 import { parseDegree } from "../../lib/degree";
 import { splitSubjectHeadings } from "../../lib/thesis";
@@ -147,12 +147,13 @@ export default function TDCExtractPage() {
     try {
       setProgress('กำลังอ่าน PDF...');
       const pages = await extractPdfPages(file, (done, total) => setProgress(`กำลังอ่าน PDF หน้า ${done}/${total}`));
+      const images = await renderPdfPageImages(file, 2);
       const metaText = pagesToText(pages.slice(0, META_PAGES));
       if (!metaText.trim()) throw new Error("ไม่สามารถอ่านตัวหนังสือจากไฟล์ PDF ได้ (อาจเป็นไฟล์สแกนภาพ)");
 
       setProgress('AI กำลังสกัดข้อมูลบรรณานุกรมและสรุปเนื้อหาทั้งเล่ม...');
       const [metaResult, summaryResult] = await Promise.allSettled([
-        fetchJson<ExtractedPdf>('/api/admin/extract-pdf', { method: 'POST', json: { text: metaText } }),
+        fetchJson<ExtractedPdf>('/api/admin/extract-pdf', { method: 'POST', json: images.length ? { text: metaText, images } : { text: metaText } }),
         fetchJson<SummarizeResponse>('/api/admin/summarize', { method: 'POST', json: { text: summaryText(pagesToText(pages)) } }),
       ]);
       if (metaResult.status === 'rejected') throw metaResult.reason;

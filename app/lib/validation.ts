@@ -87,7 +87,14 @@ export const thesisUpdateSchema = z
   .strip();
 
 export const summarizeRequestSchema = z.object({ text: z.string().trim().min(1, 'ไม่พบข้อความที่ส่งมาสรุป') });
-export const extractPdfRequestSchema = z.object({ text: z.string().trim().min(1, 'ไม่พบข้อความในไฟล์ PDF') });
+export const extractPdfRequestSchema = z.object({
+  text: z.string().trim().min(1, 'ไม่พบข้อความในไฟล์ PDF'),
+  /** ภาพหน้าปก/หน้าแรก ๆ (data URL) ให้ AI ใช้ตรวจตัวสะกดชื่อเรื่องและชื่อคน */
+  images: z
+    .array(z.string().max(1_500_000).regex(/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/, 'รูปภาพไม่ถูกต้อง'))
+    .max(2)
+    .optional(),
+});
 
 export const indexChunksRequestSchema = z.object({
   thesisId: idSchema,

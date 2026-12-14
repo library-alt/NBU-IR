@@ -65,7 +65,11 @@ const SYSTEM_PROMPT = `คุณเป็นระบบ AI ผู้เชี�
   "sample_size": "ประชากร/กลุ่มตัวอย่าง พร้อมจำนวน เช่น ผู้บริโภคในเขตกรุงเทพมหานคร จำนวน 384 คน",
   "instruments": "ชื่อเครื่องมือวิจัย คั่นด้วยจุลภาค ไม่มีวงเล็บ เช่น แบบสอบถาม, แบบสัมภาษณ์เชิงลึก",
   "statistics": "ชื่อสถิติที่ใช้ คั่นด้วยจุลภาค ไม่มีวงเล็บ ไม่ย่อคำ เช่น ร้อยละ, ค่าเฉลี่ย, ส่วนเบี่ยงเบนมาตรฐาน, t-test"
-}`;
+}
+ภาพหน้าเล่ม (ถ้ามีแนบมา): เป็นภาพหน้าปกและหน้าถัดไปของ PDF ฉบับจริง
+   - ใช้ภาพเป็นหลักในการสะกด title_th, title_en, author, co_authors และ advisors — ข้อความที่สกัดจาก PDF มักมีสระบน/วรรณยุกต์หาย (เช่น "อาจจานงค์" ในภาพคือ "อาจจำนงค์")
+   - ยังใช้ข้อความที่สกัดเป็นหลักสำหรับบทคัดย่อและข้อมูลที่ไม่อยู่ในภาพ
+`;
 
 /** รายชื่อหลักสูตรที่ให้ AI เลือก (กันแปลชื่อสาขาจากเล่มภาษาอังกฤษเอง เช่น English Language Studies → ภาษาอังกฤษ) */
 const programPrompt = (programs: readonly AcademicProgram[]) => {
@@ -92,12 +96,18 @@ async function currentPrograms(): Promise<readonly AcademicProgram[]> {
 export async function POST(req: Request) {
   try {
     assertAdmin(req);
-    const { text } = extractPdfRequestSchema.parse(await readJson(req));
+    const { text, images } = extractPdfRequestSchema.parse(await readJson(req));
     const programs = await currentPrograms();
     const { data } = await completeJson(
       [
         { role: 'system', content: SYSTEM_PROMPT + programPrompt(programs) },
-        { role: 'user', content: `นี่คือข้อความที่สกัดได้จาก 10 หน้าแรกของเล่ม:\n\n${text}` },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: `นี่คือข้อความที่สกัดได้จาก 10 หน้าแรกของเล่ม:\n\n${text}` },
+            ...(images ?? []).map(url => ({ type: 'image_url' as const, image_url: { url, detail: 'high' as const } })),
+          ],
+        },
       ],
       0.1,
     );
