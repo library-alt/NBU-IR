@@ -34,6 +34,13 @@ describe('pageFromTextItems', () => {
     expect(p.printedNumber).toBe(12);
   });
 
+  it('does not read the chapter number under "บทที่" as the page number', () => {
+    const p = pageFromTextItems([item('บทที่', 280, 780, 40), item('2', 295, 760, 8), item('ทบทวนวรรณกรรม', 250, 740, 100), item('ข้อความ', 72, 700, 60)], 30);
+    expect(p.printedNumber).toBe(30);
+    const q = pageFromTextItems([item('บทที่ 3', 280, 780, 50), item('ระเบียบวิธีวิจัย', 250, 740, 100), item('ข้อความ', 72, 700, 60)], 41);
+    expect(q.printedNumber).toBe(41);
+  });
+
   it('puts floating upper marks back on their letters (อาจจำนงค์, ข้อมูล)', () => {
     const mark = (str: string, x: number, y: number, width = 0) => ({ str, transform: [12, 0, 0, 12, x, y], width, height: 4 });
     const p = pageFromTextItems([

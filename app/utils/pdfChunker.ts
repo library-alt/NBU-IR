@@ -168,11 +168,15 @@ function toLines(items: PositionedItem[]): string[] {
  */
 function printedPageNumber(lines: string[], fallback: number): number {
   const valid = (n: number) => n > 0 && n < 1000;
-  const edges = [...lines.slice(0, 2), ...lines.slice(-2)].map((l) => toArabicDigits(l).trim());
-  for (const line of edges) {
-    if (/^\d{1,3}$/.test(line) && valid(Number(line))) return Number(line);
+  const digits = lines.map((l) => toArabicDigits(l).trim());
+  const n = digits.length;
+  const edgeIdx = [...new Set([0, 1, n - 2, n - 1].filter((i) => i >= 0 && i < n))];
+  // เลขบทที่แยกอยู่คนละบรรทัดกับคำว่า "บทที่"/"CHAPTER" ไม่ใช่เลขหน้า
+  const isChapterNo = (i: number) => i > 0 && /(?:บทที่|chapter)\s*$/i.test(digits[i - 1].replace(/\s+/g, ''));
+  for (const i of edgeIdx) {
+    if (/^\d{1,3}$/.test(digits[i]) && valid(Number(digits[i])) && !isChapterNo(i)) return Number(digits[i]);
   }
-  const trailing = toArabicDigits(lines[0] ?? '').trim().match(/\s(\d{1,3})$/);
+  const trailing = /^(?:บทที่|chapter)\s*\d{1,3}$/i.test(digits[0] ?? '') ? null : (digits[0] ?? '').match(/\s(\d{1,3})$/);
   if (trailing && valid(Number(trailing[1]))) return Number(trailing[1]);
   return fallback;
 }
