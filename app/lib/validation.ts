@@ -146,5 +146,5 @@ export const summarizeChapterSchema = z.object({
   label: z.string().trim().min(1).max(100),
   /** ข้อความหัวบท (บรรทัดแรกๆ ของบท) */
   title: z.string().max(500).optional(),
-  text: z.string().trim().min(200, 'เนื้อหาบทนี้สั้นเกินไป').max(400_000),
+  text: z.string().trim().min(200, 'เนื้อหาบทนี้สั้นเกินไป').max(2_000_000),
 });

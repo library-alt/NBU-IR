@@ -28,6 +28,9 @@ export function defaultModes(structure: StructuredThesis): Record<string, IndexM
 }
 
 /** แบ่งชิ้น/สรุปตามโหมดของแต่ละส่วน */
+/** ส่งเนื้อหาบทไปสรุปได้สูงสุดเท่านี้ (บทยาวมาก เช่น บทที่ 2 หลายร้อยหน้า) */
+const CHAPTER_SEND_CHARS = 150_000;
+
 export async function buildIndexChunks(
   structure: StructuredThesis,
   modes: Record<string, IndexMode>,
@@ -42,7 +45,8 @@ export async function buildIndexChunks(
       const heading = section.pages[0]?.lines.slice(0, 3).join(" ").slice(0, 200);
       const { sections } = await fetchJson<ChapterSummary>("/api/admin/summarize-chapter", {
         method: "POST",
-        json: { label: section.label, title: heading, text: sectionText(section) },
+        // เซิร์ฟเวอร์อ่านแค่ 150,000 ตัวอักษรแรกอยู่แล้ว — ตัดก่อนส่งให้คำขอเล็กลง
+        json: { label: section.label, title: heading, text: sectionText(section).slice(0, CHAPTER_SEND_CHARS) },
       });
       for (const s of sections) {
         chunks.push({
