@@ -46,6 +46,8 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
   const toast = useToast();
   // คณะยังว่าง: เติมจากหลักสูตรให้ (บันทึกเมื่อกดบันทึก)
   const [form, setForm] = useState<Thesis>(() => ({ ...item, faculty: item.faculty || facultyForMajor(item.major, DEFAULT_PROGRAMS) || item.faculty }));
+  /** เล่มที่ยังไม่มีลิงก์ TDC ถือว่า "ไม่ได้เผยแพร่บน TDC" */
+  const [notOnTdc, setNotOnTdc] = useState(() => !item.tdc_url?.trim());
   const { programs } = usePrograms();
   const [authors, setAuthors] = useState<string[]>(() => splitAuthors(item.author));
   const [isSaving, setIsSaving] = useState(false);
@@ -213,7 +215,29 @@ export function EditThesisModal({ item, onClose, onSaved }: Props) {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div><label className="block text-sm font-bold mb-1">ลิงก์ Google Drive</label><input type="url" value={form.drive_url || ""} onChange={(e) => set("drive_url", e.target.value)} className={inputClass} /></div>
-              <div><label className="block text-sm font-bold mb-1">ลิงก์ TDC</label><input type="url" value={form.tdc_url || ""} onChange={(e) => set("tdc_url", e.target.value)} className={inputClass} /></div>
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label htmlFor="edit-tdc-url" className="block text-sm font-bold">ลิงก์ TDC</label>
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-amber-800 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={notOnTdc}
+                      onChange={(e) => { setNotOnTdc(e.target.checked); if (e.target.checked) set("tdc_url", ""); }}
+                      className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
+                    />
+                    ไม่ได้เผยแพร่บน TDC
+                  </label>
+                </div>
+                <input
+                  id="edit-tdc-url"
+                  type="url"
+                  value={notOnTdc ? "" : form.tdc_url || ""}
+                  onChange={(e) => set("tdc_url", e.target.value)}
+                  disabled={notOnTdc}
+                  placeholder={notOnTdc ? "ไม่ได้เผยแพร่บน TDC" : "https://tdc.thailis.or.th/..."}
+                  className={`${inputClass} ${notOnTdc ? "bg-slate-200/60 text-slate-400 italic cursor-not-allowed" : ""}`}
+                />
+              </div>
             </div>
 
             <div>

@@ -26,6 +26,8 @@ export async function GET(req: Request) {
     const resourceType = searchParams.get('resource_type') || '';
     const major = searchParams.get('major') || '';
     const publishYear = (searchParams.get('publish_year') || '').trim();
+    /** 'yes' = มีลิงก์ TDC, 'no' = ไม่ได้เผยแพร่บน TDC (ลิงก์ว่าง) */
+    const tdc = searchParams.get('tdc') || '';
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
     const offset = (page - 1) * PAGE_SIZE;
 
@@ -44,6 +46,8 @@ export async function GET(req: Request) {
       if (major) {
         query = major === UNSPECIFIED ? query.or(`major.is.null,major.eq.,major.eq.${UNSPECIFIED}`) : query.eq('major', major);
       }
+      if (tdc === 'yes') query = query.not('tdc_url', 'is', null).neq('tdc_url', '');
+      if (tdc === 'no') query = query.or('tdc_url.is.null,tdc_url.eq.');
       const yearPattern = toIlikePattern(publishYear);
       if (yearPattern) query = query.ilike('publish_year', yearPattern);
       return query.order('id', { ascending: false }).range(offset, offset + PAGE_SIZE - 1);
