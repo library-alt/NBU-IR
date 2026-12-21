@@ -1,6 +1,7 @@
 // components/thesis/StatsModal.tsx
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useDialog } from "../../hooks/useDialog";
 import { X, BarChart2, Download, Eye, Loader2 } from "lucide-react";
@@ -169,7 +170,7 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
             <div className="space-y-3">
               {(statAction === 'download' ? topDownloads : topViews).length > 0 ? (
                 (statAction === 'download' ? topDownloads : topViews).map((item, index) => (
-                <div key={item.id} className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-800/50 hover:border-blue-200 transition-colors">
+                <Link key={item.id} href={`/thesis/${encodeURIComponent(String(item.id))}`} onClick={onClose} title="เปิดดูงานวิจัยเล่มนี้" className="group flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-800/50 hover:border-blue-300 hover:bg-blue-50/40 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 transition-colors">
                   <div className="flex items-center gap-3 w-full sm:w-auto">
                     <div className={`w-8 h-8 flex items-center justify-center rounded-full font-black text-sm flex-shrink-0 ${index < 3 ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400' : 'bg-slate-100 text-slate-600 dark:text-slate-300 dark:bg-slate-800'}`}>
                       {index + 1}
@@ -179,13 +180,13 @@ export function StatsModal({ onClose, t }: StatsModalProps) {
                     </div>
                   </div>
                   <div className="flex-1 min-w-0 hidden sm:block">
-                    <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{item.title_th}</p>
+                    <p className="font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-blue-700 dark:group-hover:text-blue-400 group-hover:underline">{item.title_th}</p>
                     <p className="text-xs text-slate-600 dark:text-slate-300 truncate">{item.author}</p>
                   </div>
                   <div className={`font-black px-3 py-1.5 rounded-lg w-full sm:w-auto text-center sm:text-left flex-shrink-0 ${statAction === 'download' ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20'}`}>
                     {item.total_count} {t.times}
                   </div>
-                </div>
+                </Link>
               ))) : (
                 <p className="text-center text-slate-600 dark:text-slate-300 py-8">{isStatsLoading ? '' : 'ไม่มีข้อมูลสถิติ'}</p>
               )}

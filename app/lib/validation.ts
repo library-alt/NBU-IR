@@ -64,6 +64,12 @@ export const statsRequestSchema = z.object({
   endDate: z.string().max(40).nullish(),
 });
 
+/** ผู้ช่วย AI (/api/assistant): ช่วยค้นหา หรือ ตอบเรื่องการใช้ระบบ */
+export const assistantRequestSchema = z.object({
+  mode: z.enum(['search', 'help']),
+  question: z.string().trim().min(2, 'กรุณาพิมพ์คำถาม').max(300, 'คำถามยาวเกินไป (ไม่เกิน 300 ตัวอักษร)'),
+});
+
 /** ถามจากงานวิจัยหลายเรื่อง (/api/ask) */
 export const askRequestSchema = z.object({
   question: z.string().trim().min(5, 'กรุณาพิมพ์คำถามอย่างน้อย 5 ตัวอักษร').max(300, 'คำถามยาวเกินไป (ไม่เกิน 300 ตัวอักษร)'),

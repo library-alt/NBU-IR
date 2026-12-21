@@ -27,6 +27,7 @@ export default function AdminDashboard() {
   const [filterResourceType, setFilterResourceType] = useState("");
   const [filterMajor, setFilterMajor] = useState("");
   const [filterYear, setFilterYear] = useState("");
+  const [filterTdc, setFilterTdc] = useState<"" | "yes" | "no">("");
   const [page, setPage] = useState(1);
   const [editingItem, setEditingItem] = useState<Thesis | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -37,11 +38,12 @@ export default function AdminDashboard() {
     resource_type: filterResourceType,
     major: filterMajor,
     publish_year: filterYear,
+    tdc: filterTdc,
   });
   const list = useJsonQuery<{ data: Thesis[]; total: number }>(`/api/admin?${params}`, { debounceMs: 300, refreshKey });
   const rows = list.data?.data ?? [];
   const total = list.data?.total ?? 0;
-  const hasFilters = Boolean(filterResourceType || filterMajor || filterYear || search);
+  const hasFilters = Boolean(filterResourceType || filterMajor || filterYear || filterTdc || search);
 
   const refresh = () => setRefreshKey((k) => k + 1);
   const resetPage = <T,>(setter: (v: T) => void) => (value: T) => { setter(value); setPage(1); };
@@ -67,6 +69,7 @@ export default function AdminDashboard() {
     setFilterResourceType("");
     setFilterMajor("");
     setFilterYear("");
+    setFilterTdc("");
     setSearch("");
     setPage(1);
   };
@@ -91,9 +94,9 @@ export default function AdminDashboard() {
       <div id="table-section" className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-4 scroll-mt-6">
         <div>
           <h2 className="text-xl font-bold text-slate-700 whitespace-nowrap">รายการข้อมูลในระบบ</h2>
-          {(filterResourceType || filterMajor || filterYear) && (
+          {(filterResourceType || filterMajor || filterYear || filterTdc) && (
             <p className="text-xs font-semibold text-blue-600 mt-1">
-              กำลังกรอง: {filterResourceType && `[ประเภท: ${filterResourceType}] `}{filterMajor && `[สาขา: ${filterMajor}] `}{filterYear && `[ปีพิมพ์: พ.ศ. ${filterYear}]`}
+              กำลังกรอง: {filterResourceType && `[ประเภท: ${filterResourceType}] `}{filterMajor && `[สาขา: ${filterMajor}] `}{filterYear && `[ปีพิมพ์: ${filterYear}] `}{filterTdc && `[${filterTdc === "yes" ? "เผยแพร่บน TDC" : "ไม่ได้เผยแพร่บน TDC"}]`}
             </p>
           )}
         </div>
@@ -117,6 +120,17 @@ export default function AdminDashboard() {
             <option value="">-- ทุกสาขาวิชา --</option>
             {MAJOR_FILTER_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}
             <option value={UNSPECIFIED}>{UNSPECIFIED}</option>
+          </select>
+
+          <select
+            value={filterTdc}
+            onChange={(e) => resetPage(setFilterTdc)(e.target.value as "" | "yes" | "no")}
+            aria-label="สถานะการเผยแพร่บน TDC"
+            className={`border rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold outline-none shadow-sm cursor-pointer transition-colors ${filterTdc ? "bg-amber-50 border-amber-500 text-amber-800 ring-1 ring-amber-300" : "bg-white border-slate-200 text-slate-700 focus:border-blue-500"}`}
+          >
+            <option value="">-- ทุกสถานะ TDC --</option>
+            <option value="yes">เผยแพร่บน TDC</option>
+            <option value="no">ไม่ได้เผยแพร่บน TDC</option>
           </select>
 
           <div className="relative w-32">

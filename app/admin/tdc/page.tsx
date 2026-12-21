@@ -102,6 +102,8 @@ export default function TDCExtractPage() {
 
   // Checkbox ไม่เผยแพร่บน TDC
   const [isNotPublishedOnTDC, setIsNotPublishedOnTDC] = useState(false);
+  /** เมนูย่อยฝั่งซ้าย: อัปโหลด PDF เป็นวิธีหลัก วางข้อความ TDC เป็นทางเลือก */
+  const [source, setSource] = useState<"pdf" | "tdc">("pdf");
 
   // PDF ที่อ่านไว้แล้ว: ใช้เตรียมข้อมูล Chat AI ต่อหลังบันทึก โดยไม่ต้องอัปโหลดซ้ำ
   const [pdfStructure, setPdfStructure] = useState<StructuredThesis | null>(null);
@@ -454,42 +456,71 @@ export default function TDCExtractPage() {
           <h1 className="text-3xl font-extrabold text-blue-700 flex items-center gap-3">
             <TextSelect className="w-8 h-8" /> คัดลอก Metadata จาก TDC / PDF
           </h1>
-          <p className="text-slate-500 font-medium mt-1">คัดลอกข้อความ TDC หรืออัปโหลดไฟล์ PDF ทั้งเล่มครั้งเดียว — AI สกัดบรรณานุกรม สรุปเนื้อหา และเตรียม Chat AI ให้</p>
-        </div>
-
-        {/* ปุ่มอัปโหลด PDF สกัด 10 หน้าแรก */}
-        <div>
-          <input type="file" accept="application/pdf" id="extract-pdf-btn" onChange={handleExtractFromPDF} className="hidden" disabled={busy} />
-          <label htmlFor="extract-pdf-btn" className={`${busy ? "pointer-events-none opacity-70 " : ""}cursor-pointer bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold py-3 px-5 rounded-2xl flex items-center gap-2 transition-all shadow-md hover:scale-105 active:scale-95 text-sm`}>
-            {isPdfExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-amber-300" />}
-            <span>{isPdfExtracting ? 'กำลังประมวลผล PDF...' : '⚡ อัปโหลด PDF ทั้งเล่ม (สกัดข้อมูล + AI สรุป)'}</span>
-          </label>
-          {progress && <p role="status" className="mt-2 text-xs font-semibold text-emerald-700 text-right">{progress}</p>}
+          <p className="text-slate-500 font-medium mt-1">อัปโหลดไฟล์ PDF ทั้งเล่มครั้งเดียว — AI สกัดบรรณานุกรม สรุปเนื้อหา และเตรียม Chat AI ให้ (หรือวางข้อความจาก TDC)</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
         
-        {/* คอลัมน์ซ้าย: วางข้อความดิบ TDC */}
-        <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 flex flex-col">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="font-bold text-lg text-slate-700">1. วางข้อความดิบ (TDC Raw Text)</h2>
-            <span className="text-xs text-slate-400">Ctrl+A & Ctrl+V</span>
+        {/* คอลัมน์ซ้าย: เมนูย่อย 1) อัปโหลด PDF (หลัก) 2) วางข้อความ TDC */}
+        <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 flex flex-col lg:self-start lg:sticky lg:top-6">
+          <div role="tablist" aria-label="วิธีนำเข้าข้อมูล" className="flex gap-1 p-1 mb-5 bg-slate-100 rounded-2xl">
+            {([
+              ["pdf", "1. อัปโหลด PDF ทั้งเล่ม"],
+              ["tdc", "2. วางข้อความ TDC"],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={source === key}
+                onClick={() => setSource(key)}
+                className={`flex-1 py-2.5 px-3 rounded-xl text-sm font-bold transition-colors ${source === key ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          <textarea 
-            value={rawText} 
-            onChange={(e) => setRawText(e.target.value)} 
-            className="w-full flex-1 p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 font-mono text-xs text-slate-600 resize-none min-h-[500px]" 
-            placeholder="วางเนื้อหาจากเว็บ TDC ที่นี่ หรือกดปุ่มสีเขียวด้านบนเพื่อสกัดจาก PDF..." 
-          />
-          <button onClick={parseTDCData} disabled={!rawText.trim()} className="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-md cursor-pointer">
-            วิเคราะห์และดึงข้อมูลจากข้อความ <ArrowRight className="w-5 h-5" />
-          </button>
+
+          {source === "pdf" ? (
+            <div role="tabpanel" className="flex flex-col">
+              <input type="file" accept="application/pdf" id="extract-pdf-btn" onChange={handleExtractFromPDF} className="hidden" disabled={busy} />
+              <label
+                htmlFor="extract-pdf-btn"
+                className={`${busy ? "pointer-events-none opacity-80 " : "cursor-pointer hover:border-emerald-500 hover:bg-emerald-50/60 "}min-h-[380px] flex flex-col items-center justify-center gap-4 p-8 text-center border-2 border-dashed border-emerald-300 bg-emerald-50/30 rounded-3xl transition-colors`}
+              >
+                <span className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center shadow-md">
+                  {isPdfExtracting ? <Loader2 className="w-8 h-8 animate-spin" /> : <Sparkles className="w-8 h-8 text-amber-200" />}
+                </span>
+                <span className="text-lg font-extrabold text-emerald-800">{isPdfExtracting ? "กำลังประมวลผล PDF..." : "เลือกไฟล์ PDF ทั้งเล่ม"}</span>
+                <span className="text-sm text-slate-500 max-w-sm">AI สกัดข้อมูลบรรณานุกรม สรุปเนื้อหา และเตรียมข้อมูล Chat AI ให้ในครั้งเดียว แล้วตรวจผลทางขวาก่อนบันทึก</span>
+                {!isPdfExtracting && <span className="mt-1 bg-emerald-600 text-white font-bold py-2.5 px-5 rounded-xl text-sm shadow-sm">เลือกไฟล์...</span>}
+              </label>
+              {progress && <p role="status" className="mt-3 text-sm font-semibold text-emerald-700 text-center">{progress}</p>}
+            </div>
+          ) : (
+            <div role="tabpanel" className="flex-1 flex flex-col">
+              <div className="flex justify-between items-center mb-3">
+                <p className="text-sm text-slate-500">คัดลอกทั้งหน้าจากเว็บ TDC มาวาง</p>
+                <span className="text-xs text-slate-400">Ctrl+A & Ctrl+V</span>
+              </div>
+              <textarea
+                value={rawText}
+                onChange={(e) => setRawText(e.target.value)}
+                aria-label="ข้อความดิบจาก TDC"
+                className="w-full flex-1 p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-blue-500 font-mono text-xs text-slate-600 resize-none min-h-[440px]"
+                placeholder="วางเนื้อหาจากเว็บ TDC ที่นี่..."
+              />
+              <button onClick={parseTDCData} disabled={!rawText.trim()} className="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-md cursor-pointer">
+                วิเคราะห์และดึงข้อมูลจากข้อความ <ArrowRight className="w-5 h-5" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* คอลัมน์ขวา: ผลลัพธ์ที่ดึงได้ */}
         <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 flex flex-col h-full overflow-hidden">
-          <h2 className="font-bold text-lg mb-4 text-slate-700">2. ผลลัพธ์ที่ดึงได้ (Extracted Data)</h2>
+          <h2 className="font-bold text-lg mb-4 text-slate-700">ผลลัพธ์ที่ดึงได้ (Extracted Data)</h2>
           
           <div className="flex-1 overflow-y-auto pr-2 space-y-4">
             <div><label htmlFor="tdc-title-th" className="block text-xs font-bold text-slate-500 mb-1">ชื่อเรื่อง (TH) <span className="font-normal text-slate-400">— งานภาษาอังกฤษเว้นว่างได้</span></label><input id="tdc-title-th" type="text" value={extractedData.title_th || ''} onChange={e => setExtractedData({...extractedData, title_th: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-blue-700 outline-none focus:border-blue-400" /></div>
