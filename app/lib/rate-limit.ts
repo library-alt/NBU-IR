@@ -21,6 +21,8 @@ export const RATE_LIMITS = {
   login: { name: 'login', limit: 5, windowSeconds: 15 * 60, shared: true },
   chat: { name: 'chat', limit: 20, windowSeconds: 10 * 60, shared: true },
   ask: { name: 'ask', limit: 15, windowSeconds: 10 * 60, shared: true },
+  /** ผู้ช่วย AI: ช่วยค้นหา / ตอบเรื่องการใช้ระบบ */
+  assistant: { name: 'assistant', limit: 30, windowSeconds: 10 * 60, shared: true },
   aiSearch: { name: 'ai-search', limit: 40, windowSeconds: 60, shared: true },
   search: { name: 'search', limit: 120, windowSeconds: 60 },
   suggest: { name: 'suggest', limit: 180, windowSeconds: 60 },

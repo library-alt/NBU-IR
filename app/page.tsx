@@ -22,7 +22,7 @@ import { ThesisCard } from "./components/thesis/ThesisCard";
 import { UserMenu } from "./components/member/UserMenu";
 import { ThesisModal } from "./components/thesis/ThesisModal";
 import { StatsModal } from "./components/thesis/StatsModal";
-import { AskFab } from "./components/ui/AskFab";
+import { ASSISTANT_OPEN_EVENT, AssistantWidget } from "./components/ui/AssistantWidget";
 import { AISummaryModal } from "./components/thesis/AISummaryModal";
 import { ThesisChatModal } from "./components/thesis/ThesisChatModal";
 import { SearchSuggestInput, type Suggestion } from "./components/ui/SearchSuggest";
@@ -141,7 +141,7 @@ export default function Home() {
           <nav className="flex flex-col gap-3">
             <button onClick={() => { setIsSidebarOpen(false); searchData.handleReset(); }} className="flex items-center gap-3 w-full p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 text-blue-700 font-bold hover:bg-blue-100"><HomeIcon className="w-5 h-5" /> {t.home}</button>
             <button onClick={() => { setIsSidebarOpen(false); setShowStatsModal(true); }} className="flex items-center gap-3 w-full p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 font-bold hover:bg-slate-100"><BarChart2 className="w-5 h-5" /> {t.stats}</button>
-            <Link href="/ask" onClick={() => setIsSidebarOpen(false)} className="flex items-center gap-3 w-full p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 font-bold hover:bg-slate-100"><MessageSquareText className="w-5 h-5" /> {lang === 'th' ? 'ถามจากงานวิจัย' : 'Ask the research'}</Link>
+            <button type="button" onClick={() => { setIsSidebarOpen(false); window.dispatchEvent(new CustomEvent(ASSISTANT_OPEN_EVENT)); }} className="flex items-center gap-3 w-full p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 font-bold hover:bg-slate-100 text-left"><MessageSquareText className="w-5 h-5" /> {lang === 'th' ? 'ผู้ช่วย AI (ถามงานวิจัย / ช่วยค้นหา)' : 'AI Assistant'}</button>
           </nav>
         </div>
       </div>
@@ -542,7 +542,7 @@ export default function Home() {
       {selectedThesis && (
         <ThesisModal thesis={selectedThesis} onClose={() => setSelectedThesis(null)} t={t} onTagClick={handleTagClick} onTrackStat={searchData.trackStat} getPreviewUrl={getPreviewUrl} getDirectDownloadUrl={getDirectDownloadUrl} />
       )}
-      <AskFab lang={lang} />
+      <AssistantWidget lang={lang} />
 
       {showStatsModal && (
         <StatsModal onClose={() => setShowStatsModal(false)} t={t} />
