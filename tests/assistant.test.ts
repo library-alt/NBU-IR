@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeHelpAnswer, normalizeSearchPlan, searchPageHref } from '../app/lib/assistant';
+import { normalizeHelpAnswer, normalizeSearchPlan, searchPageHref, stripGenericWords } from '../app/lib/assistant';
 import { HELP_TOPICS, helpKnowledgeText } from '../app/lib/help-content';
 
 describe('assistant search plan', () => {
-  it('falls back to the question and de-duplicates keywords', () => {
-    const plan = normalizeSearchPlan({ query: '  ', keywords: ['แรงจูงใจครู', 'แรงจูงใจครู', 'ขวัญกำลังใจ', 5, '', 'a', 'b', 'c'], tip: ' ลองคำพ้อง ' }, 'แรงจูงใจครู');
-    expect(plan.query).toBe('แรงจูงใจครู');
-    expect(plan.keywords).toEqual(['ขวัญกำลังใจ', 'a', 'b', 'c']);
+  it('drops generic words so the topic is what gets searched', () => {
+    const plan = normalizeSearchPlan({ terms: ['งานวิจัยเกี่ยวกับอากาศ', 'งานวิจัย', 'มลพิษทางอากาศ', 'มลพิษทางอากาศ', 5, ''], keywords: ['การศึกษา', 'สิ่งแวดล้อม'], tip: ' ลองคำพ้อง ' }, 'งานวิจัยอากาศ');
+    expect(plan.terms).toEqual(['อากาศ', 'มลพิษทางอากาศ']);
+    expect(plan.keywords).toEqual(['สิ่งแวดล้อม']);
     expect(plan.tip).toBe('ลองคำพ้อง');
+    expect(plan.concept).toBe('อากาศ มลพิษทางอากาศ');
   });
 
-  it('builds a hybrid search link', () => {
-    expect(searchPageHref('การตลาด ออนไลน์')).toBe('/?q=%E0%B8%81%E0%B8%B2%E0%B8%A3%E0%B8%95%E0%B8%A5%E0%B8%B2%E0%B8%94+%E0%B8%AD%E0%B8%AD%E0%B8%99%E0%B9%84%E0%B8%A5%E0%B8%99%E0%B9%8C&mode=hybrid');
+  it('falls back to the question without its generic prefix', () => {
+    expect(normalizeSearchPlan({}, 'อยากได้งานวิจัยเกี่ยวกับแรงจูงใจครู').terms).toEqual(['แรงจูงใจครู']);
+    expect(stripGenericWords('research on air quality')).toBe('air quality');
+    expect(stripGenericWords('คุณภาพอากาศ')).toBe('คุณภาพอากาศ');
+  });
+
+  it('builds search page links', () => {
+    expect(searchPageHref('อากาศ OR ฝุ่น')).toBe('/?q=%E0%B8%AD%E0%B8%B2%E0%B8%81%E0%B8%B2%E0%B8%A8+OR+%E0%B8%9D%E0%B8%B8%E0%B9%88%E0%B8%99');
+    expect(searchPageHref('x', 'hybrid')).toBe('/?q=x&mode=hybrid');
   });
 });
 
