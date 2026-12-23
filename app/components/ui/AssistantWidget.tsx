@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { BookOpenText, Bot, ExternalLink, HelpCircle, Loader2, MessageSquareText, Search, Send, Sparkles, X } from "lucide-react";
+import { BookOpenText, Bot, ExternalLink, HelpCircle, Loader2, Maximize2, MessageSquareText, Minimize2, Search, Send, Sparkles, X } from "lucide-react";
 import { fetchJson, errorMessage } from "../../utils/http";
 import { STANCE_LABELS, citationSegments, type AskResult, type Stance } from "../../lib/ask";
 import { searchPageHref, type AssistantHelpResult, type AssistantSearchResult } from "../../lib/assistant";
@@ -18,6 +18,7 @@ export const ASSISTANT_OPEN_EVENT = "nbu-assistant-open";
 const DISMISS_KEY = "nbu-ask-invite-dismissed";
 const DISMISS_DAYS = 3;
 const TIP_MS = 6000;
+const EXPAND_KEY = "nbu-assistant-expanded";
 
 type Message =
   | { role: "user"; text: string }
@@ -32,6 +33,10 @@ const TEXT = {
     title: "ผู้ช่วย AI คลังปัญญา",
     subtitle: "ถามงานวิจัย ช่วยค้นหา และวิธีใช้ระบบ",
     close: "ปิด",
+    expand: "ขยายหน้าต่าง",
+    shrink: "ย่อหน้าต่าง",
+    searchedFor: "ค้นด้วย",
+    related: "เนื้อหาใกล้เคียง",
     dismiss: "ปิดข้อความเชิญ",
     tabs: { research: "ถามงานวิจัย", search: "ช่วยค้นหา", help: "วิธีใช้ระบบ" } as Record<AssistantTab, string>,
     placeholder: {
@@ -68,6 +73,10 @@ const TEXT = {
     title: "Repository AI Assistant",
     subtitle: "Ask the research, search help, how-to",
     close: "Close",
+    expand: "Expand",
+    shrink: "Shrink",
+    searchedFor: "Searched",
+    related: "related",
     dismiss: "Dismiss",
     tabs: { research: "Ask research", search: "Search help", help: "How to use" } as Record<AssistantTab, string>,
     placeholder: {
@@ -161,7 +170,7 @@ function SearchAnswer({ data, t, onTry }: { data: AssistantSearchResult; t: type
     <div className="space-y-2.5">
       {data.tip && <p className="leading-relaxed">{data.tip}</p>}
       <p className="text-xs text-slate-500">
-        <Search className="inline w-3.5 h-3.5 -mt-0.5" aria-hidden /> “{data.query}” · {t.found(data.total)}
+        <Search className="inline w-3.5 h-3.5 -mt-0.5" aria-hidden /> {t.searchedFor}: {data.terms.map((x) => `“${x}”`).join(", ")} · {t.found(data.total)}
       </p>
       {data.results.length === 0 ? (
         <p className="text-sm">{t.noResults}</p>
@@ -170,7 +179,10 @@ function SearchAnswer({ data, t, onTry }: { data: AssistantSearchResult; t: type
           {data.results.map((r) => (
             <li key={r.id} className="text-xs">
               <Link href={`/thesis/${encodeURIComponent(r.id)}`} className="font-semibold text-blue-700 dark:text-blue-400 hover:underline">{r.title}</Link>
-              <span className="block text-slate-500">{[r.author, r.year].filter(Boolean).join(" · ")}</span>
+              <span className="block text-slate-500">
+                {[r.author, r.year].filter(Boolean).join(" · ")}
+                {r.related && <span className="ml-1.5 px-1.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">{t.related}</span>}
+              </span>
             </li>
           ))}
         </ol>
@@ -195,6 +207,7 @@ function SearchAnswer({ data, t, onTry }: { data: AssistantSearchResult; t: type
 export function AssistantWidget({ lang = "th" }: { lang?: string }) {
   const t = lang === "th" ? TEXT.th : TEXT.en;
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState<AssistantTab>("research");
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState<AssistantTab | null>(null);
@@ -226,6 +239,7 @@ export function AssistantWidget({ lang = "th" }: { lang?: string }) {
 
   const openPanel = useCallback((next?: AssistantTab) => {
     if (next) setTab(next);
+    try { setExpanded(localStorage.getItem(EXPAND_KEY) === "1"); } catch { /* private mode */ }
     setOpen(true);
     dismissInvite();
   }, [dismissInvite]);
@@ -297,7 +311,7 @@ export function AssistantWidget({ lang = "th" }: { lang?: string }) {
           role="dialog"
           aria-modal="false"
           aria-label={t.title}
-          className="ask-pop pointer-events-auto fixed inset-0 sm:static sm:inset-auto w-full sm:w-[400px] h-full sm:h-[min(78vh,620px)] flex flex-col bg-white dark:bg-slate-900 sm:rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
+          className={`ask-pop pointer-events-auto fixed inset-0 sm:static sm:inset-auto w-full h-full ${expanded ? "sm:w-[min(calc(100vw-3rem),820px)] sm:h-[min(calc(100vh-7rem),860px)]" : "sm:w-[440px] sm:h-[min(78vh,660px)]"} flex flex-col bg-white dark:bg-slate-900 sm:rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden transition-[width,height] duration-300`}
         >
           <header className="flex items-center gap-3 px-4 py-3 bg-gradient-to-br from-blue-600 to-indigo-600 text-white">
             <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center"><Bot className="w-5 h-5" aria-hidden /></span>
@@ -305,6 +319,11 @@ export function AssistantWidget({ lang = "th" }: { lang?: string }) {
               <h2 className="font-extrabold leading-tight">{t.title}</h2>
               <p className="text-xs text-blue-100 truncate">{t.subtitle}</p>
             </div>
+            <button type="button" onClick={() => setExpanded((v) => { const next = !v; try { localStorage.setItem(EXPAND_KEY, next ? "1" : "0"); } catch { /* private mode */ } return next; })}
+              aria-label={expanded ? t.shrink : t.expand} title={expanded ? t.shrink : t.expand} aria-pressed={expanded}
+              className="hidden sm:inline-flex p-1.5 rounded-full hover:bg-white/15">
+              {expanded ? <Minimize2 className="w-[18px] h-[18px]" /> : <Maximize2 className="w-[18px] h-[18px]" />}
+            </button>
             <button type="button" onClick={() => setOpen(false)} aria-label={t.close} className="p-1.5 rounded-full hover:bg-white/15">
               <X className="w-5 h-5" />
             </button>
@@ -322,7 +341,7 @@ export function AssistantWidget({ lang = "th" }: { lang?: string }) {
             })}
           </div>
 
-          <div ref={bodyRef} role="tabpanel" aria-live="polite" className="flex-1 overflow-y-auto p-4 space-y-3 text-sm text-slate-800 dark:text-slate-200">
+          <div ref={bodyRef} role="tabpanel" aria-live="polite" className={`flex-1 overflow-y-auto p-4 space-y-3 text-sm text-slate-800 dark:text-slate-200 ${expanded ? "sm:px-6 sm:text-base sm:[&_.text-xs]:text-sm sm:[&_.text-\\[11px\\]]:text-xs" : ""}`}>
             <div className="rounded-2xl bg-blue-50 dark:bg-slate-800 p-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               <p>{t.intro[tab]}</p>
               {tab === "research" && (
